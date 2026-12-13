@@ -164,6 +164,26 @@ body {
   box-shadow: 1.5px 1.5px 0px var(--shadow-color);
 }
 
+.btn-lang {
+  background: var(--surface-alt);
+  color: var(--text-main);
+  border: 2px solid var(--border-sketch);
+  padding: 6px 12px;
+  border-radius: 16px 20px 14px 18px / 18px 14px 20px 16px;
+  font-family: var(--font-hand);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 2px 3px 0px var(--shadow-color);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-lang:hover {
+  border-color: var(--border-strong);
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1.5px 0px var(--shadow-color);
+}
+
 /* Main Grid */
 .dashboard-grid {
   display: grid;

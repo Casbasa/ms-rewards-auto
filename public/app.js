@@ -24,12 +24,136 @@ document.addEventListener("DOMContentLoaded", function() {
   var chromeIcon = document.getElementById("chromeIcon");
   var chromePathEl = document.getElementById("chromePath");
 
+  var btnLang = document.getElementById("btnLang");
+
   var pollInterval = null;
   var lastLogSignature = "";
+  var currentLang = localStorage.getItem("ms_rewards_lang") || "vi";
+  var isLoggedInState = false;
+  var lastChromeState = { found: null, detected: "" };
+  var lastProgressState = { completed: 0, total: 0, isRunning: false };
+
+  var I18N = {
+    vi: {
+      statusReady: "Sẵn sàng",
+      statusRunning: "Đang chạy...",
+      statusStopped: "Đã dừng",
+      btnShutdown: "🛑 Tắt Tool",
+      configTitle: "⚙️ Cấu hình",
+      btnLogin: "🔑 Đăng nhập Microsoft",
+      btnLoginOpening: "⏳ Đang mở cửa sổ...",
+      btnLoginWaiting: "⏳ Chờ đăng nhập xong...",
+      btnLogout: "🚪 Đăng xuất",
+      loggedInTitle: "Đã đăng nhập Microsoft",
+      loggedInSub: "Phiên đăng nhập được lưu. Sẵn sàng chạy tự động!",
+      loggedOutTitle: "Chưa đăng nhập",
+      loggedOutSub: "Bấm nút bên dưới để đăng nhập tài khoản Microsoft",
+      searchModeLabel: "📱 Chế độ tìm kiếm",
+      modeMobile: "Chỉ Mobile",
+      modeDesktop: "Chỉ Desktop",
+      modeBoth: "Cả hai",
+      optCards: "🎁 Tự động làm thẻ Keep Earning / Daily Cards",
+      optHeadless: "👻 Ẩn cửa sổ Chrome (chạy nền, không hiện browser)",
+      optCooldown: "⏳ Tự động chờ 15 phút khi gặp giới hạn Cooldown",
+      optEdgeStreak: "🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)",
+      lblCount: "🔢 Số lượt / chế độ",
+      lblMinDelay: "⏱️ Delay tối thiểu (s)",
+      lblMaxDelay: "⏱️ Delay tối đa (s)",
+      chromeSearching: "Đang tìm Chrome...",
+      chromeFoundPrefix: "Chrome tìm thấy: ...",
+      chromeNotFound: "Không tìm thấy Chrome/Edge! Hãy cài Chrome hoặc Edge.",
+      chromeCheckError: "Không thể kiểm tra Chrome",
+      btnStart: "▶️ Bắt đầu tự động",
+      btnStop: "⏹️ Dừng nhiệm vụ",
+      monitorTitle: "📊 Tiến trình & Nhật ký",
+      progressPrefix: "Tiến độ: ",
+      statSuccess: "Thành công",
+      statFail: "Thất bại",
+      statRemaining: "Còn lại",
+      btnClear: "Xóa log",
+      logInit: "Sẵn sàng. Hãy đăng nhập Microsoft rồi bấm \"Bắt đầu\".",
+      logCleared: "Đã xóa nhật ký.",
+      confirmLogout: "Xóa phiên đăng nhập? Bạn sẽ cần đăng nhập lại.",
+      confirmShutdown: "Bạn có chắc chắn muốn TẮT HOÀN TOÀN ứng dụng và tất cả tiến trình liên quan?"
+    },
+    en: {
+      statusReady: "Ready",
+      statusRunning: "Running...",
+      statusStopped: "Stopped",
+      btnShutdown: "🛑 Stop Tool",
+      configTitle: "⚙️ Settings",
+      btnLogin: "🔑 Sign in to Microsoft",
+      btnLoginOpening: "⏳ Opening window...",
+      btnLoginWaiting: "⏳ Waiting for sign-in...",
+      btnLogout: "🚪 Sign out",
+      loggedInTitle: "Signed in to Microsoft",
+      loggedInSub: "Session saved. Ready to run automatically!",
+      loggedOutTitle: "Not signed in",
+      loggedOutSub: "Click below to sign in to your Microsoft account",
+      searchModeLabel: "📱 Search Mode",
+      modeMobile: "Mobile Only",
+      modeDesktop: "Desktop Only",
+      modeBoth: "Both",
+      optCards: "🎁 Auto-complete Keep Earning / Daily Cards",
+      optHeadless: "👻 Hide Chrome window (background mode)",
+      optCooldown: "⏳ Auto-wait 15 min on Cooldown limit",
+      optEdgeStreak: "🌐 Keep Edge browsing for 30 min (Edge Browsing Streak)",
+      lblCount: "🔢 Searches / mode",
+      lblMinDelay: "⏱️ Min delay (s)",
+      lblMaxDelay: "⏱️ Max delay (s)",
+      chromeSearching: "Finding Chrome...",
+      chromeFoundPrefix: "Browser found: ...",
+      chromeNotFound: "Chrome/Edge not found! Please install Chrome or Edge.",
+      chromeCheckError: "Could not detect browser",
+      btnStart: "▶️ Start Auto",
+      btnStop: "⏹️ Stop Task",
+      monitorTitle: "📊 Progress & Logs",
+      progressPrefix: "Progress: ",
+      statSuccess: "Success",
+      statFail: "Failed",
+      statRemaining: "Remaining",
+      btnClear: "Clear",
+      logInit: "Ready. Sign in to Microsoft and click \"Start Auto\".",
+      logCleared: "Logs cleared.",
+      confirmLogout: "Clear saved login session? You will need to sign in again.",
+      confirmShutdown: "Are you sure you want to SHUT DOWN the app and all related processes?"
+    }
+  };
+
+  function t(key) {
+    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.vi[key] || key;
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = currentLang;
+    if (btnLang) btnLang.textContent = currentLang === "vi" ? "🌐 VI" : "🌐 EN";
+    document.querySelectorAll("[data-i18n]").forEach(function(el) {
+      var key = el.getAttribute("data-i18n");
+      if (key) el.textContent = t(key);
+    });
+    setLoggedIn(isLoggedInState);
+    if (lastChromeState.found === true) {
+      var shortPath = lastChromeState.detected.split("\\").slice(-3).join("\\");
+      chromePathEl.textContent = t("chromeFoundPrefix") + shortPath;
+    } else if (lastChromeState.found === false) {
+      chromePathEl.textContent = t("chromeNotFound");
+    }
+    progressLabel.textContent = t("progressPrefix") + lastProgressState.completed + " / " + lastProgressState.total;
+    statusText.textContent = lastProgressState.isRunning ? t("statusRunning") : t("statusReady");
+  }
+
+  if (btnLang) {
+    btnLang.addEventListener("click", function() {
+      currentLang = currentLang === "vi" ? "en" : "vi";
+      localStorage.setItem("ms_rewards_lang", currentLang);
+      applyLanguage();
+    });
+  }
 
   // -----------------------------------------------
   // KHOI DONG
   // -----------------------------------------------
+  applyLanguage();
   loadConfig();
   checkChromeAvailable();
   checkLoginStatus();
@@ -76,20 +200,21 @@ document.addEventListener("DOMContentLoaded", function() {
     fetch("/api/chrome-path")
       .then(function(res) { return res.json(); })
       .then(function(data) {
+        lastChromeState = { found: !!data.found, detected: data.detected || "" };
         if (data.found) {
           chromeIcon.textContent = "✅";
           var shortPath = data.detected.split("\\").slice(-3).join("\\");
-          chromePathEl.textContent = "Chrome tìm thấy: ..." + shortPath;
+          chromePathEl.textContent = t("chromeFoundPrefix") + shortPath;
           chromePathEl.style.color = "#4ade80";
         } else {
           chromeIcon.textContent = "❌";
-          chromePathEl.textContent = "Không tìm thấy Chrome/Edge! Hãy cài Chrome hoặc Edge.";
+          chromePathEl.textContent = t("chromeNotFound");
           chromePathEl.style.color = "#f87171";
         }
       })
       .catch(function() {
         chromeIcon.textContent = "⚠️";
-        chromePathEl.textContent = "Không thể kiểm tra Chrome";
+        chromePathEl.textContent = t("chromeCheckError");
       });
   }
 
@@ -114,17 +239,18 @@ document.addEventListener("DOMContentLoaded", function() {
   }
 
   function setLoggedIn(yes) {
+    isLoggedInState = !!yes;
     if (yes) {
       loginIcon.textContent = "✅";
-      loginLabel.textContent = "Đã đăng nhập Microsoft";
-      loginSub.textContent = "Phiên đăng nhập được lưu. Sẵn sàng chạy tự động!";
+      loginLabel.textContent = t("loggedInTitle");
+      loginSub.textContent = t("loggedInSub");
       loginLabel.style.color = "#4ade80";
       btnLogin.style.display = "none";
       btnLogout.style.display = "inline-flex";
     } else {
       loginIcon.textContent = "🔓";
-      loginLabel.textContent = "Chưa đăng nhập";
-      loginSub.textContent = "Bấm nút bên dưới để đăng nhập tài khoản Microsoft";
+      loginLabel.textContent = t("loggedOutTitle");
+      loginSub.textContent = t("loggedOutSub");
       loginLabel.style.color = "";
       btnLogin.style.display = "inline-flex";
       btnLogout.style.display = "none";
@@ -136,7 +262,7 @@ document.addEventListener("DOMContentLoaded", function() {
   // -----------------------------------------------
   btnLogin.addEventListener("click", function() {
     btnLogin.disabled = true;
-    btnLogin.textContent = "⏳ Đang mở cửa sổ...";
+    btnLogin.textContent = t("btnLoginOpening");
     appendLog("🔑 Đang mở cửa sổ đăng nhập Microsoft...", "info");
 
     fetch("/api/login", {
@@ -148,7 +274,7 @@ document.addEventListener("DOMContentLoaded", function() {
       .then(function(data) {
         appendLog("🌐 " + data.message, "info");
         appendLog("👆 Hãy đăng nhập trong cửa sổ Chrome mới mở, sau đó đóng cửa sổ lại.", "warning");
-        btnLogin.textContent = "⏳ Chờ đăng nhập xong...";
+        btnLogin.textContent = t("btnLoginWaiting");
 
         // Poll kiem tra xac nhan dang nhap thuc te tu server
         var loginPoll = setInterval(function() {
@@ -163,13 +289,13 @@ document.addEventListener("DOMContentLoaded", function() {
                 setLoggedIn(true);
                 appendLog("✅ Đã xác nhận & lưu phiên đăng nhập thành công!", "success");
                 btnLogin.disabled = false;
-                btnLogin.textContent = "🔑 Đăng nhập Microsoft";
+                btnLogin.textContent = t("btnLogin");
               } else if (d.loginStatus === "not_logged_in") {
                 clearInterval(loginPoll);
                 setLoggedIn(false);
                 appendLog("❌ Đăng nhập chưa hoàn tất hoặc chưa hợp lệ. Hãy thử lại.", "error");
                 btnLogin.disabled = false;
-                btnLogin.textContent = "🔑 Đăng nhập Microsoft";
+                btnLogin.textContent = t("btnLogin");
               }
             })
             .catch(function() {});
@@ -179,14 +305,14 @@ document.addEventListener("DOMContentLoaded", function() {
         setTimeout(function() {
           clearInterval(loginPoll);
           btnLogin.disabled = false;
-          btnLogin.textContent = "🔑 Đăng nhập Microsoft";
+          btnLogin.textContent = t("btnLogin");
           checkLoginStatus();
         }, 300000);
       })
       .catch(function(err) {
         appendLog("❌ Lỗi: " + err.message, "error");
         btnLogin.disabled = false;
-        btnLogin.textContent = "🔑 Đăng nhập Microsoft";
+        btnLogin.textContent = t("btnLogin");
       });
   });
 
@@ -194,7 +320,7 @@ document.addEventListener("DOMContentLoaded", function() {
   // DANG XUAT
   // -----------------------------------------------
   btnLogout.addEventListener("click", function() {
-    if (!confirm("Xóa phiên đăng nhập? Bạn sẽ cần đăng nhập lại.")) return;
+    if (!confirm(t("confirmLogout"))) return;
     fetch("/api/logout", { method: "POST" })
       .then(function(res) { return res.json(); })
       .then(function(data) {
@@ -208,7 +334,7 @@ document.addEventListener("DOMContentLoaded", function() {
   // XOA LOG
   // -----------------------------------------------
   btnClearLog.addEventListener("click", function() {
-    logBox.innerHTML = "<div class=\"log-line system\">Đã xóa nhật ký.</div>";
+    logBox.innerHTML = "<div class=\"log-line system\">" + t("logCleared") + "</div>";
   });
 
   // -----------------------------------------------
@@ -262,7 +388,7 @@ document.addEventListener("DOMContentLoaded", function() {
   var btnShutdown = document.getElementById("btnShutdown");
   if (btnShutdown) {
     btnShutdown.addEventListener("click", async function() {
-      if (!confirm("Bạn có chắc chắn muốn TẮT HOÀN TOÀN ứng dụng và tất cả tiến trình liên quan?")) {
+      if (!confirm(t("confirmShutdown"))) {
         return;
       }
       try {
@@ -319,12 +445,12 @@ document.addEventListener("DOMContentLoaded", function() {
 
     if (isRunning) {
       statusBadge.className = "status-badge running";
-      statusText.textContent = "Đang chạy...";
+      statusText.textContent = t("statusRunning");
       btnStart.classList.add("hidden");
       btnStop.classList.remove("hidden");
     } else {
       statusBadge.className = "status-badge";
-      statusText.textContent = "Sẵn sàng";
+      statusText.textContent = t("statusReady");
       btnStart.classList.remove("hidden");
       btnStop.classList.add("hidden");
 
@@ -336,8 +462,9 @@ document.addEventListener("DOMContentLoaded", function() {
 
     var total = stats.total || 0;
     var completed = stats.completed || 0;
+    lastProgressState = { completed: completed, total: total, isRunning: isRunning };
     var percent = total > 0 ? Math.round((completed / total) * 100) : 0;
-    progressLabel.textContent = "Tiến độ: " + completed + " / " + total;
+    progressLabel.textContent = t("progressPrefix") + completed + " / " + total;
     progressPercent.textContent = percent + "%";
     progressBarFill.style.width = percent + "%";
     statSuccess.textContent = stats.successful || 0;

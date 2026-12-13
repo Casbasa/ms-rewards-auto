@@ -21,11 +21,12 @@
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" class="btn-lang" id="btnLang" title="Switch language / Đổi ngôn ngữ">🌐 VI</button>
         <div class="status-badge" id="statusBadge">
           <span class="dot"></span>
-          <span id="statusText">Sẵn sàng</span>
+          <span id="statusText" data-i18n="statusReady">Sẵn sàng</span>
         </div>
-        <button type="button" class="btn btn-shutdown" id="btnShutdown" title="Tắt hoàn toàn server và Chrome">
+        <button type="button" class="btn btn-shutdown" id="btnShutdown" title="Tắt hoàn toàn server và Chrome" data-i18n="btnShutdown">
           🛑 Tắt Tool
         </button>
       </div>
@@ -34,7 +35,7 @@
     <main class="dashboard-grid">
       <!-- Panel 1: Config -->
       <section class="card config-card">
-        <h2 class="card-title">⚙️ Cấu hình</h2>
+        <h2 class="card-title" data-i18n="configTitle">⚙️ Cấu hình</h2>
 
         <!-- LOGIN SECTION -->
         <div class="login-section" id="loginSection">
@@ -46,10 +47,10 @@
             </div>
           </div>
           <div class="login-actions">
-            <button type="button" class="btn btn-login" id="btnLogin">
+            <button type="button" class="btn btn-login" id="btnLogin" data-i18n="btnLogin">
               🔑 Đăng nhập Microsoft
             </button>
-            <button type="button" class="btn btn-ghost" id="btnLogout" style="display:none;">
+            <button type="button" class="btn btn-ghost" id="btnLogout" style="display:none;" data-i18n="btnLogout">
               🚪 Đăng xuất
             </button>
           </div>
@@ -60,13 +61,13 @@
         <form id="configForm">
           <!-- Mode Selector -->
           <div class="form-group">
-            <label>📱 Chế độ tìm kiếm</label>
+            <label data-i18n="searchModeLabel">📱 Chế độ tìm kiếm</label>
             <div class="mode-options">
               <label class="radio-card">
                 <input type="radio" name="mode" value="mobile" checked>
                 <div class="radio-content">
                   <span class="icon">📱</span>
-                  <span class="label">Chỉ Mobile</span>
+                  <span class="label" data-i18n="modeMobile">Chỉ Mobile</span>
                   <span class="desc">Edge Android UA</span>
                 </div>
               </label>
@@ -74,7 +75,7 @@
                 <input type="radio" name="mode" value="desktop">
                 <div class="radio-content">
                   <span class="icon">💻</span>
-                  <span class="label">Chỉ Desktop</span>
+                  <span class="label" data-i18n="modeDesktop">Chỉ Desktop</span>
                   <span class="desc">Edge Windows UA</span>
                 </div>
               </label>
@@ -82,7 +83,7 @@
                 <input type="radio" name="mode" value="both">
                 <div class="radio-content">
                   <span class="icon">🔄</span>
-                  <span class="label">Cả hai</span>
+                  <span class="label" data-i18n="modeBoth">Cả hai</span>
                   <span class="desc">Mobile &amp; Desktop</span>
                 </div>
               </label>
@@ -94,7 +95,7 @@
             <label class="checkbox-label-card">
               <input type="checkbox" id="autoClaimCardsInput" checked>
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text">🎁 Tự động làm thẻ Keep Earning / Daily Cards</span>
+              <span class="checkbox-text" data-i18n="optCards">🎁 Tự động làm thẻ Keep Earning / Daily Cards</span>
             </label>
           </div>
 
@@ -103,7 +104,7 @@
             <label class="checkbox-label-card">
               <input type="checkbox" id="headlessInput" checked>
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text">👻 Ẩn cửa sổ Chrome (chạy nền, không hiện browser)</span>
+              <span class="checkbox-text" data-i18n="optHeadless">👻 Ẩn cửa sổ Chrome (chạy nền, không hiện browser)</span>
             </label>
           </div>
 
@@ -112,7 +113,7 @@
             <label class="checkbox-label-card">
               <input type="checkbox" id="autoCooldownWaitInput" checked>
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text">⏳ Tự động chờ 15 phút khi gặp giới hạn Cooldown</span>
+              <span class="checkbox-text" data-i18n="optCooldown">⏳ Tự động chờ 15 phút khi gặp giới hạn Cooldown</span>
             </label>
           </div>
 
@@ -121,22 +122,22 @@
             <label class="checkbox-label-card">
               <input type="checkbox" id="edgeBrowsingStreakInput">
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text">🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)</span>
+              <span class="checkbox-text" data-i18n="optEdgeStreak">🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)</span>
             </label>
           </div>
 
           <!-- Params -->
           <div class="form-row">
             <div class="form-group col">
-              <label for="searchCount">🔢 Số lượt / chế độ</label>
+              <label for="searchCount" data-i18n="lblCount">🔢 Số lượt / chế độ</label>
               <input type="number" id="searchCount" value="20" min="1" max="100">
             </div>
             <div class="form-group col">
-              <label for="minDelay">⏱️ Delay tối thiểu (s)</label>
+              <label for="minDelay" data-i18n="lblMinDelay">⏱️ Delay tối thiểu (s)</label>
               <input type="number" id="minDelay" value="4" min="1" max="60">
             </div>
             <div class="form-group col">
-              <label for="maxDelay">⏱️ Delay tối đa (s)</label>
+              <label for="maxDelay" data-i18n="lblMaxDelay">⏱️ Delay tối đa (s)</label>
               <input type="number" id="maxDelay" value="8" min="2" max="120">
             </div>
           </div>
@@ -145,17 +146,17 @@
           <div class="form-group">
             <div class="chrome-info" id="chromeInfo">
               <span id="chromeIcon">🔍</span>
-              <span id="chromePath">Đang tìm Chrome...</span>
+              <span id="chromePath" data-i18n="chromeSearching">Đang tìm Chrome...</span>
             </div>
           </div>
 
           <!-- Action Buttons -->
           <div class="action-row">
             <button type="submit" class="btn btn-primary" id="btnStart">
-              <span>▶️ Bắt đầu tự động</span>
+              <span data-i18n="btnStart">▶️ Bắt đầu tự động</span>
             </button>
             <button type="button" class="btn btn-danger hidden" id="btnStop">
-              <span>⏹️ Dừng nhiệm vụ</span>
+              <span data-i18n="btnStop">⏹️ Dừng nhiệm vụ</span>
             </button>
           </div>
         </form>
@@ -163,7 +164,7 @@
 
       <!-- Panel 2: Monitor -->
       <section class="card monitor-card">
-        <h2 class="card-title">📊 Tiến trình &amp; Nhật ký</h2>
+        <h2 class="card-title" data-i18n="monitorTitle">📊 Tiến trình &amp; Nhật ký</h2>
 
         <div class="progress-section">
           <div class="progress-info">
@@ -176,15 +177,15 @@
           <div class="stats-cards">
             <div class="mini-stat">
               <span class="mini-val text-success" id="statSuccess">0</span>
-              <span class="mini-lbl">Thành công</span>
+              <span class="mini-lbl" data-i18n="statSuccess">Thành công</span>
             </div>
             <div class="mini-stat">
               <span class="mini-val text-danger" id="statFail">0</span>
-              <span class="mini-lbl">Thất bại</span>
+              <span class="mini-lbl" data-i18n="statFail">Thất bại</span>
             </div>
             <div class="mini-stat">
               <span class="mini-val text-primary" id="statRemaining">0</span>
-              <span class="mini-lbl">Còn lại</span>
+              <span class="mini-lbl" data-i18n="statRemaining">Còn lại</span>
             </div>
           </div>
         </div>
@@ -192,10 +193,10 @@
         <div class="terminal-container">
           <div class="terminal-header">
             <span class="term-title">Console Terminal Log</span>
-            <button class="btn-clear" id="btnClearLog">Xóa log</button>
+            <button class="btn-clear" id="btnClearLog" data-i18n="btnClear">Xóa log</button>
           </div>
           <div class="terminal-body" id="logBox">
-            <div class="log-line system">Sẵn sàng. Hãy đăng nhập Microsoft rồi bấm "Bắt đầu".</div>
+            <div class="log-line system" data-i18n="logInit">Sẵn sàng. Hãy đăng nhập Microsoft rồi bấm "Bắt đầu".</div>
           </div>
         </div>
       </section>
