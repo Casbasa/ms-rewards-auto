@@ -1,6 +1,7 @@
 const puppeteer = require("puppeteer-core");
 const path = require("path");
 const fs = require("fs");
+const { execFile } = require("child_process");
 
 // =============================================
 // TIM CHROME / EDGE TREN MAY WINDOWS
@@ -139,13 +140,38 @@ class TaskManager {
     return logItem;
   }
 
+  async _forceKillBrowser(browser) {
+    if (!browser) return;
+    let pid = null;
+    try {
+      const proc = browser.process();
+      if (proc && proc.pid) pid = proc.pid;
+    } catch (e) {}
+
+    try {
+      await Promise.race([
+        browser.close(),
+        new Promise((r) => setTimeout(r, 2500))
+      ]);
+    } catch (e) {}
+
+    if (pid) {
+      try {
+        if (process.platform === "win32") {
+          execFile("taskkill", ["/F", "/T", "/PID", String(pid)], function() {});
+        } else {
+          process.kill(pid, "SIGKILL");
+        }
+      } catch (e) {}
+    }
+  }
+
   async cleanUp() {
     this.shouldStop = true;
     if (this.activeBrowser) {
-      try {
-        await this.activeBrowser.close();
-      } catch (e) {}
+      const b = this.activeBrowser;
       this.activeBrowser = null;
+      await this._forceKillBrowser(b);
     }
     this.isRunning = false;
   }
@@ -155,10 +181,9 @@ class TaskManager {
       this.shouldStop = true;
       this.addLog("Đã phát lệnh dừng...", "warning");
       if (this.activeBrowser) {
-        try {
-          await this.activeBrowser.close();
-        } catch (e) {}
+        const b = this.activeBrowser;
         this.activeBrowser = null;
+        await this._forceKillBrowser(b);
       }
     }
   }
@@ -520,9 +545,7 @@ class TaskManager {
       console.error(err);
     } finally {
       if (browser) {
-        try {
-          await browser.close();
-        } catch (e) {}
+        await this._forceKillBrowser(browser);
         this.activeBrowser = null;
       }
       this.isRunning = false;
