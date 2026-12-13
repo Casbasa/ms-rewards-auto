@@ -3,9 +3,6 @@ const path = require("path");
 const fs = require("fs");
 const { execFile } = require("child_process");
 
-// =============================================
-// TIM CHROME / EDGE TREN MAY WINDOWS
-// =============================================
 function findEdgePath() {
   const localAppData = process.env.LOCALAPPDATA || "";
   const programFiles = process.env.ProgramFiles || "C:\\Program Files";
@@ -43,9 +40,6 @@ function findChromePath() {
   return null;
 }
 
-// =============================================
-// TU KHOA TIM KIEM
-// =============================================
 const SAMPLE_SUBJECTS = [
   "tin tuc cong nghe moi nhat 2026",
   "thoi tiet ha noi da nang sai gon",
@@ -113,9 +107,25 @@ const MOBILE_UA_METADATA = {
 };
 const DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0";
 
-// =============================================
-// TASK MANAGER
-// =============================================
+function buildLaunchOptions(execPath, profileDir, headless, viewport) {
+  return {
+    executablePath: execPath,
+    headless: headless,
+    userDataDir: profileDir,
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-blink-features=AutomationControlled",
+      "--disable-infobars",
+      "--window-size=1280,800"
+    ],
+    defaultViewport: viewport !== undefined ? viewport : { width: 1280, height: 800 }
+  };
+}
+
 class TaskManager {
   constructor() {
     this.isRunning = false;
@@ -213,21 +223,7 @@ class TaskManager {
     this.loginStatus = "logging_in";
     this.addLog(this.msg("🌐 Đang mở cửa sổ đăng nhập Microsoft...", "🌐 Opening Microsoft sign-in window..."), "info");
 
-    const browser = await puppeteer.launch({
-      executablePath: execPath,
-      headless: false,
-      userDataDir: profileDir,
-      args: [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--disable-blink-features=AutomationControlled",
-        "--window-size=1280,800"
-      ],
-      defaultViewport: null
-    });
+    const browser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, false, null));
     this.activeBrowser = browser;
 
     const pages = await browser.pages();
@@ -243,7 +239,6 @@ class TaskManager {
       });
     });
 
-    // Xac minh lai xem phien dang nhap da thuc su hop le chua
     const verify = await this._verifyProfileLoggedIn(execPath, profileDir);
     if (verify.loggedIn) {
       this.loginStatus = "logged_in";
@@ -265,21 +260,7 @@ class TaskManager {
   async _verifyProfileLoggedIn(execPath, profileDir) {
     let checkBrowser = null;
     try {
-      checkBrowser = await puppeteer.launch({
-        executablePath: execPath,
-        headless: "new",
-        userDataDir: profileDir,
-        args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
-          "--disable-dev-shm-usage",
-          "--no-first-run",
-          "--no-default-browser-check",
-          "--disable-blink-features=AutomationControlled",
-          "--window-size=1280,800"
-        ],
-        defaultViewport: { width: 1280, height: 800 }
-      });
+      checkBrowser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, "new"));
       const page = await checkBrowser.newPage();
       await page.setUserAgent(DESKTOP_UA);
       const res = await this._checkRewardsAuth(page);
@@ -296,7 +277,7 @@ class TaskManager {
     try {
       await page.goto("https://rewards.bing.com/", { waitUntil: "networkidle2", timeout: 25000 });
     } catch (e) {
-      // fallback wait if networkidle2 times out
+
     }
     await new Promise(r => setTimeout(r, 2000));
 
@@ -319,7 +300,6 @@ class TaskManager {
         bodyText.includes("Điểm hôm nay") ||
         !!document.querySelector("[data-testid='available-points'], .pointsValue, #balanceToolTipDiv");
 
-      // Thu doc so diem tu script/DOM
       let points = null;
       const scripts = document.querySelectorAll("script");
       for (const s of scripts) {
@@ -367,7 +347,7 @@ class TaskManager {
 
     let bingAuth = await this._readBingAuthState(page);
     if (!bingAuth.signedIn) {
-      // Thu kich hoat SSO tu dong cua Bing
+
       try {
         await page.goto("https://www.bing.com/fd/auth/signin?action=interactive&provider=windows_live_id&return_url=https%3A%2F%2Fwww.bing.com%2F", {
           waitUntil: "networkidle2",
@@ -398,7 +378,6 @@ class TaskManager {
         if (/sign in|đăng nhập/i.test(txt)) signInText = txt;
       }
 
-      // Lay diem tu #id_rc (trang chu Bing) hoac #id_h (trang ket qua tim kiem)
       let bingPoints = null;
       const rcText = id_rc ? id_rc.innerText.trim().replace(/[,.]/g, "") : "";
       if (rcText && /^\d+$/.test(rcText)) {
@@ -465,25 +444,9 @@ class TaskManager {
         "🚀 Launching browser (" + (headless ? "Headless" : "Visible") + ")..."
       ), "info");
 
-      browser = await puppeteer.launch({
-        executablePath: execPath,
-        headless: headless,
-        userDataDir: profileDir,
-        args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
-          "--disable-dev-shm-usage",
-          "--no-first-run",
-          "--no-default-browser-check",
-          "--disable-blink-features=AutomationControlled",
-          "--disable-infobars",
-          "--window-size=1280,800"
-        ],
-        defaultViewport: { width: 1280, height: 800 }
-      });
+      browser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, headless));
       this.activeBrowser = browser;
 
-      // Kiem tra dang nhap thuc te tren rewards.bing.com
       this.addLog(this.msg("🔍 Kiểm tra phiên đăng nhập Microsoft Rewards...", "🔍 Checking Microsoft Rewards session..."), "info");
       const checkPage = await browser.newPage();
       await checkPage.setUserAgent(DESKTOP_UA);
@@ -509,7 +472,6 @@ class TaskManager {
         "✅ Rewards session verified! Starting points: " + (auth.points !== null ? auth.points : "N/A")
       ), "success");
 
-      // Kiem tra phien dang nhap tren bing.com (bat buoc de tinh diem search)
       this.addLog(this.msg("🔍 Kiểm tra phiên đăng nhập trên Bing.com...", "🔍 Checking Bing.com session..."), "info");
       const bingAuth = await this._ensureBingSignedIn(checkPage);
       await checkPage.close().catch(() => {});
@@ -530,12 +492,10 @@ class TaskManager {
         "✅ Bing.com signed in (" + (bingAuth.userName || "OK") + (bingAuth.bingPoints !== null ? " | " + bingAuth.bingPoints + " pts" : "") + ")"
       ), "success");
 
-      // PHAN 1: CARDS
       if (autoClaimCards && !this.shouldStop) {
         await this._doCards(browser, minDelay);
       }
 
-      // PHAN 2: SEARCH
       if (!this.shouldStop) {
         await this._doSearch(browser, {
           mode: mode,
@@ -547,12 +507,10 @@ class TaskManager {
         });
       }
 
-      // PHAN 3: EDGE BROWSING STREAK (30 phut)
       if (edgeBrowsingStreak && !this.shouldStop) {
         await this._doEdgeBrowsingStreak(browser);
       }
 
-      // Kiem tra lai diem sau khi chay xong
       if (!this.shouldStop) {
         const endPage = await browser.newPage();
         await endPage.setUserAgent(DESKTOP_UA);
@@ -621,7 +579,6 @@ class TaskManager {
           });
         }
 
-        // 1. Quet truc tiep cac the co "+diem" tren giao dien rewards.bing.com/earn
         var earnAnchors = document.querySelectorAll("a[href]");
         for (var a = 0; a < earnAnchors.length; a++) {
           var anchor = earnAnchors[a];
@@ -638,7 +595,6 @@ class TaskManager {
           }
         }
 
-        // 2. Fallback: doc tu du lieu JSON dashboard cu (neu co)
         var scripts = document.querySelectorAll("script");
         for (var s = 0; s < scripts.length; s++) {
           var text = scripts[s].textContent || "";
@@ -794,8 +750,8 @@ class TaskManager {
           }
 
           var searchUrl = "https://www.bing.com/search?q=" + encodeURIComponent(item.keyword) + "&form=QBLH&mkt=vi-VN";
-          await page.goto(searchUrl, { waitUntil: "networkidle2", timeout: 20000 }).catch(function(){});
-          await page.waitForSelector("#b_results", { timeout: 6000 }).catch(function(){});
+          await page.goto(searchUrl, { waitUntil: "networkidle2", timeout: 12000 }).catch(function(){});
+          await page.waitForSelector("#b_results", { timeout: 4000 }).catch(function(){});
 
           await new Promise(function(r) { setTimeout(r, 1000 + Math.random() * 800); });
           await page.evaluate(function() { window.scrollBy(0, Math.random() * 300 + 100); });
@@ -882,7 +838,7 @@ class TaskManager {
 
   async _solveCardInteractions(page) {
     try {
-      // 1. Thu Daily Poll (#btoption0 / #btoption1 / .bt_PollRadio)
+
       const pollClicked = await page.evaluate(() => {
         const pollSelectors = ["#btoption0", "#btoption1", ".bt_PollRadio", "a[id^='btoption']"];
         for (const sel of pollSelectors) {
@@ -899,7 +855,6 @@ class TaskManager {
         return "Đã chọn Poll";
       }
 
-      // 2. Thu Quiz (#rqStartQuiz / [id^='rqAnswerOption'] / .wk_OptionClickClass)
       const startClicked = await page.evaluate(() => {
         const startBtn = document.querySelector("#rqStartQuiz, input[type='button'][value*='Start'], .rq_button");
         if (startBtn) {
@@ -945,7 +900,7 @@ class TaskManager {
 
       if (steps > 0) return "Đã trả lời Quiz (" + steps + " bước)";
     } catch (e) {
-      // ignore interaction errors
+
     }
     return "";
   }
@@ -1016,7 +971,7 @@ class TaskManager {
         await questPage.reload({ waitUntil: "networkidle2", timeout: 20000 }).catch(() => {});
       }
     } catch (e) {
-      // ignore quest error
+
     }
 
     return completedSteps > 0 ? "Quest: " + completedSteps + " bước" : "Quest đã mở";

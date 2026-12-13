@@ -3,11 +3,7 @@ title Tao Shortcut Desktop
 echo ====================================================
 echo   Dang tao Shortcut MS Rewards Auto ra Desktop...
 echo ====================================================
-powershell -ExecutionPolicy Bypass -File "%~dp0src\desktop-shortcut-helper.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object -ComObject WScript.Shell; $d=[Environment]::GetFolderPath('Desktop'); $c='%~dp0'.TrimEnd('\'); $s1=$w.CreateShortcut(\"$d\MS Rewards Auto.lnk\"); $s1.TargetPath=\"$c\start-silent.vbs\"; $s1.WorkingDirectory=$c; $s1.Save(); $s2=$w.CreateShortcut(\"$d\Tat MS Rewards.lnk\"); $s2.TargetPath=\"$c\Tat-Tool.bat\"; $s2.WorkingDirectory=$c; $s2.Save()"
 echo.
-echo ====================================================
-echo   [OK] Da tao thanh cong Shortcut ngoai Desktop!
-echo   (Khong tu mo khi khoi dong Windows)
-echo ====================================================
-echo.
+echo [OK] Da tao thanh cong 2 Shortcut ngoai Desktop!
 pause

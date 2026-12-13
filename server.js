@@ -8,6 +8,14 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const CONFIG_PATH = path.join(__dirname, "config.json");
 
+const initialConfig = (function() {
+  try {
+    if (fs.existsSync(CONFIG_PATH)) return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+  } catch (e) {}
+  return {};
+})();
+if (initialConfig.lang) taskManager.lang = initialConfig.lang;
+
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -26,10 +34,10 @@ function loadConfig() {
 function saveConfig(cfg) {
   try {
     const current = loadConfig();
-    // Xoa cookie cu neu con trong config
+
     delete current.cookie;
     const updated = Object.assign({}, current, cfg);
-    delete updated.cookie; // khong luu cookie nua
+    delete updated.cookie;
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(updated, null, 2), "utf8");
     return updated;
   } catch (e) {
@@ -38,26 +46,22 @@ function saveConfig(cfg) {
   }
 }
 
-// API: Lay cau hinh
 app.get("/api/config", function(req, res) {
   const cfg = loadConfig();
-  delete cfg.cookie; // Khong tra ve cookie
+  delete cfg.cookie;
   res.json(cfg);
 });
 
-// API: Luu cau hinh
 app.post("/api/config", function(req, res) {
   const updated = saveConfig(req.body);
   if (updated && updated.lang) taskManager.lang = updated.lang;
   res.json({ message: taskManager.lang === "en" ? "Settings saved!" : "Da luu cau hinh!", config: updated });
 });
 
-// API: Lay trang thai
 app.get("/api/status", function(req, res) {
   res.json(taskManager.getStatus());
 });
 
-// API: Kiem tra va tra ve duong dan Chrome tu dong
 app.get("/api/chrome-path", function(req, res) {
   const detectedPath = findChromePath();
   res.json({
@@ -66,7 +70,6 @@ app.get("/api/chrome-path", function(req, res) {
   });
 });
 
-// API: Mo cua so dang nhap Microsoft
 app.post("/api/login", async function(req, res) {
   const { chromePath, lang } = req.body;
   if (lang) taskManager.lang = lang;
@@ -83,7 +86,6 @@ app.post("/api/login", async function(req, res) {
   }
 });
 
-// API: Kiem tra profile da co session chua
 app.get("/api/login-status", function(req, res) {
   const profileDir = path.join(__dirname, "profile");
   const hasProfile = fs.existsSync(profileDir) && fs.readdirSync(profileDir).length > 0;
@@ -93,7 +95,6 @@ app.get("/api/login-status", function(req, res) {
   });
 });
 
-// API: Bat dau nhiem vu
 app.post("/api/start", async function(req, res) {
   const { mode, count, minDelay, maxDelay, autoClaimCards, headless, autoCooldownWait, edgeBrowsingStreak, lang } = req.body;
 
@@ -124,13 +125,11 @@ app.post("/api/start", async function(req, res) {
   res.json({ message: activeLang === "en" ? "Task started!" : "Da khoi tao nhiem vu!", success: true });
 });
 
-// API: Dung nhiem vu
 app.post("/api/stop", function(req, res) {
   taskManager.stop();
   res.json({ message: taskManager.lang === "en" ? "Stop signal sent!" : "Da phat lenh dung!", success: true });
 });
 
-// API: Xoa profile (de dang nhap lai)
 app.post("/api/logout", function(req, res) {
   const profileDir = path.join(__dirname, "profile");
   try {
@@ -144,7 +143,6 @@ app.post("/api/logout", function(req, res) {
   }
 });
 
-// API: Tat hoan toan tool va tat ca process lien quan
 app.post("/api/shutdown", async function(req, res) {
   res.json({ message: "Dang tat toan bo tool...", success: true });
   console.log("Nhan lenh tat toan bo tool. Dang dong ung dung...");
@@ -156,7 +154,6 @@ app.post("/api/shutdown", async function(req, res) {
   }, 800);
 });
 
-// Xu ly dong sach se khi nhan tin hieu thoat
 process.on("SIGINT", async function() {
   console.log("\nDang dong toan bo tien trinh...");
   await taskManager.cleanUp();
@@ -180,7 +177,6 @@ const server = app.listen(PORT, function() {
   console.log("Chrome detected: " + (findChromePath() || "KHONG TIM THAY"));
   console.log("====================================================");
 
-  // Tu dong mo trinh duyet khi server da san sang
   if (process.env.NO_AUTO_OPEN !== "true") {
     setTimeout(function() {
       exec('start "" "' + url + '"', function(err) {

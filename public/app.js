@@ -155,25 +155,18 @@ document.addEventListener("DOMContentLoaded", function() {
     });
   }
 
-  // Sync initial language to server
   fetch("/api/config", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ lang: currentLang })
   }).catch(function() {});
 
-  // -----------------------------------------------
-  // KHOI DONG
-  // -----------------------------------------------
   applyLanguage();
   loadConfig();
   checkChromeAvailable();
   checkLoginStatus();
   startPollingStatus();
 
-  // -----------------------------------------------
-  // LOAD CONFIG
-  // -----------------------------------------------
   function loadConfig() {
     fetch("/api/config")
       .then(function(res) { return res.json(); })
@@ -205,9 +198,6 @@ document.addEventListener("DOMContentLoaded", function() {
       .catch(function() {});
   }
 
-  // -----------------------------------------------
-  // KIEM TRA CHROME
-  // -----------------------------------------------
   function checkChromeAvailable() {
     fetch("/api/chrome-path")
       .then(function(res) { return res.json(); })
@@ -230,9 +220,6 @@ document.addEventListener("DOMContentLoaded", function() {
       });
   }
 
-  // -----------------------------------------------
-  // KIEM TRA TRANG THAI DANG NHAP
-  // -----------------------------------------------
   function checkLoginStatus() {
     fetch("/api/login-status")
       .then(function(res) { return res.json(); })
@@ -269,9 +256,6 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   }
 
-  // -----------------------------------------------
-  // DANG NHAP
-  // -----------------------------------------------
   btnLogin.addEventListener("click", function() {
     btnLogin.disabled = true;
     btnLogin.textContent = t("btnLoginOpening");
@@ -288,13 +272,12 @@ document.addEventListener("DOMContentLoaded", function() {
         appendLog(currentLang === "en" ? "👆 Sign in inside the newly opened browser window, then close it." : "👆 Hãy đăng nhập trong cửa sổ Chrome mới mở, sau đó đóng cửa sổ lại.", "warning");
         btnLogin.textContent = t("btnLoginWaiting");
 
-        // Poll kiem tra xac nhan dang nhap thuc te tu server
         var loginPoll = setInterval(function() {
           fetch("/api/login-status")
             .then(function(r) { return r.json(); })
             .then(function(d) {
               if (d.loginStatus === "logging_in") {
-                return; // Dang cho nguoi dung dang nhap va dong cua so Chrome
+                return;
               }
               if (d.loginStatus === "logged_in") {
                 clearInterval(loginPoll);
@@ -313,7 +296,6 @@ document.addEventListener("DOMContentLoaded", function() {
             .catch(function() {});
         }, 2500);
 
-        // Timeout sau 5 phut
         setTimeout(function() {
           clearInterval(loginPoll);
           btnLogin.disabled = false;
@@ -328,9 +310,6 @@ document.addEventListener("DOMContentLoaded", function() {
       });
   });
 
-  // -----------------------------------------------
-  // DANG XUAT
-  // -----------------------------------------------
   btnLogout.addEventListener("click", function() {
     if (!confirm(t("confirmLogout"))) return;
     fetch("/api/logout", { method: "POST" })
@@ -342,16 +321,10 @@ document.addEventListener("DOMContentLoaded", function() {
       .catch(function() {});
   });
 
-  // -----------------------------------------------
-  // XOA LOG
-  // -----------------------------------------------
   btnClearLog.addEventListener("click", function() {
     logBox.innerHTML = "<div class=\"log-line system\">" + t("logCleared") + "</div>";
   });
 
-  // -----------------------------------------------
-  // BAT DAU NHIEM VU
-  // -----------------------------------------------
   configForm.addEventListener("submit", async function(e) {
     e.preventDefault();
 
@@ -381,9 +354,6 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   });
 
-  // -----------------------------------------------
-  // DUNG NHIEM VU
-  // -----------------------------------------------
   btnStop.addEventListener("click", async function() {
     try {
       var res = await fetch("/api/stop", { method: "POST" });
@@ -394,9 +364,6 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   });
 
-  // -----------------------------------------------
-  // TAT TOAN BO TOOL (SHUTDOWN)
-  // -----------------------------------------------
   var btnShutdown = document.getElementById("btnShutdown");
   if (btnShutdown) {
     btnShutdown.addEventListener("click", async function() {
@@ -419,9 +386,6 @@ document.addEventListener("DOMContentLoaded", function() {
     });
   }
 
-  // -----------------------------------------------
-  // LOG HELPER
-  // -----------------------------------------------
   function appendLog(msg, type) {
     type = type || "info";
     var time = new Date().toLocaleTimeString("vi-VN");
@@ -432,9 +396,6 @@ document.addEventListener("DOMContentLoaded", function() {
     logBox.scrollTop = logBox.scrollHeight;
   }
 
-  // -----------------------------------------------
-  // POLLING STATUS
-  // -----------------------------------------------
   function startPollingStatus() {
     if (pollInterval) clearInterval(pollInterval);
     pollInterval = setInterval(fetchStatus, 1500);
@@ -447,7 +408,7 @@ document.addEventListener("DOMContentLoaded", function() {
       if (!res.ok) return;
       var data = await res.json();
       updateUI(data);
-    } catch (err) { /* ignore */ }
+    } catch (err) {  }
   }
 
   function updateUI(data) {
@@ -466,10 +427,9 @@ document.addEventListener("DOMContentLoaded", function() {
       btnStart.classList.remove("hidden");
       btnStop.classList.add("hidden");
 
-      // Kiem tra login status tu server status
       if (data.loginStatus === "logged_in") setLoggedIn(true);
       else if (data.loginStatus === "not_logged_in") setLoggedIn(false);
-      // Neu dang "logging_in" thi giu nguyen trang thai cho nguoi dung dong cua so Chrome
+
     }
 
     var total = stats.total || 0;

@@ -1,4 +1,3 @@
-/* CSS Design System - Low-Glare Dark Hand-Drawn Sketchbook */
 :root {
   --paper-bg: #141821;
   --paper-card: #1b202c;
@@ -10,7 +9,7 @@
   --shadow-color: #0b0e14;
   --pencil-grid: rgba(148, 163, 184, 0.045);
 
-  /* Muted chalk/marker accents (no neon glare) */
+  
   --tint-amber-bg: #362f1d;
   --tint-amber-bd: #c29b48;
   --tint-amber-fg: #ebd08d;
@@ -56,7 +55,6 @@ body {
   margin: 0 auto;
 }
 
-/* Header */
 .app-header {
   display: flex;
   justify-content: space-between;
@@ -102,7 +100,6 @@ body {
   gap: 12px;
 }
 
-/* Status Badge */
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -184,7 +181,6 @@ body {
   box-shadow: 1px 1.5px 0px var(--shadow-color);
 }
 
-/* Main Grid */
 .dashboard-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -197,7 +193,6 @@ body {
   }
 }
 
-/* Cards */
 .card {
   background: var(--paper-card);
   border: 2px solid var(--border-strong);
@@ -226,7 +221,6 @@ body {
   background: linear-gradient(180deg, transparent 62%, rgba(194, 155, 72, 0.25) 62%);
 }
 
-/* Forms */
 .form-group {
   margin-bottom: 15px;
 }
@@ -267,7 +261,6 @@ textarea:focus, input:focus {
   flex: 1;
 }
 
-/* Radio Cards */
 .mode-options {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -330,7 +323,6 @@ textarea:focus, input:focus {
   opacity: 0.85;
 }
 
-/* Checkboxes */
 .checkbox-label-card {
   display: flex !important;
   align-items: center;
@@ -385,7 +377,6 @@ textarea:focus, input:focus {
   color: var(--text-main);
 }
 
-/* Action Buttons */
 .action-row {
   display: flex;
   gap: 12px;
@@ -444,7 +435,6 @@ textarea:focus, input:focus {
   display: none !important;
 }
 
-/* Progress & Stats */
 .progress-section {
   margin-bottom: 18px;
 }
@@ -514,7 +504,6 @@ textarea:focus, input:focus {
   font-weight: 600;
 }
 
-/* Terminal (Dark Chalkboard) */
 .terminal-container {
   background: #0e121b;
   border: 2px solid var(--border-strong);
@@ -575,7 +564,6 @@ textarea:focus, input:focus {
 .log-line.debug { color: #7c889c; }
 .log-line.system { color: #c4b5fd; }
 
-/* Version tag */
 .version-tag {
   font-size: 13px;
   font-weight: 700;
@@ -589,14 +577,12 @@ textarea:focus, input:focus {
   box-shadow: 2px 2px 0px var(--shadow-color);
 }
 
-/* Divider */
 .divider {
   border: none;
   border-top: 2px dashed rgba(148, 163, 184, 0.25);
   margin: 18px 0;
 }
 
-/* Login Section */
 .login-section {
   background: var(--surface-alt);
   border: 2px solid var(--border-sketch);
@@ -635,7 +621,6 @@ textarea:focus, input:focus {
   flex-wrap: wrap;
 }
 
-/* Btn Login & Logout */
 .btn-login {
   background: var(--tint-blue-bg);
   color: var(--tint-blue-fg);
@@ -675,7 +660,6 @@ textarea:focus, input:focus {
   border-color: var(--border-strong);
 }
 
-/* Chrome info */
 .chrome-info {
   display: flex;
   align-items: center;
