@@ -3,6 +3,8 @@ const cors = require("cors");
 const path = require("path");
 const fs = require("fs");
 const { taskManager, findChromePath } = require("./src/rewardEngine");
+const { checkForUpdate, applyUpdate } = require("./src/autoUpdater");
+const { exec, spawn } = require("child_process");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -143,6 +145,45 @@ app.post("/api/logout", function(req, res) {
   }
 });
 
+app.get("/api/update/check", async function(req, res) {
+  try {
+    const info = await checkForUpdate(__dirname);
+    res.json(info);
+  } catch (err) {
+    res.status(500).json({ error: err.message, hasUpdate: false });
+  }
+});
+
+app.post("/api/update/apply", async function(req, res) {
+  if (taskManager.isRunning) {
+    return res.status(400).json({ error: taskManager.lang === "en" ? "Stop the running task before updating." : "Hãy dừng nhiệm vụ đang chạy trước khi cập nhật." });
+  }
+  try {
+    await applyUpdate(__dirname);
+    res.json({ success: true, restarting: true });
+    setTimeout(async function() {
+      try {
+        await taskManager.cleanUp();
+      } catch (e) {}
+      try {
+        const child = spawn(process.execPath, [path.join(__dirname, "server.js")], {
+          cwd: __dirname,
+          detached: true,
+          stdio: "ignore",
+          env: Object.assign({}, process.env, { NO_AUTO_OPEN: "true" })
+        });
+        child.unref();
+      } catch (e) {}
+      process.exit(0);
+    }, 600);
+  } catch (err) {
+    if (err.message === "GIT_DEV_REPO") {
+      return res.status(400).json({ error: taskManager.lang === "en" ? "Git repository detected. Use GitHub Desktop to pull updates." : "Thư mục này là Git repo dev, hãy dùng GitHub Desktop để pull." });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post("/api/shutdown", async function(req, res) {
   res.json({ message: "Dang tat toan bo tool...", success: true });
   console.log("Nhan lenh tat toan bo tool. Dang dong ung dung...");
@@ -167,8 +208,6 @@ process.on("uncaughtException", function(err) {
 process.on("unhandledRejection", function(reason) {
   console.error("[UNHANDLED REJECTION]", reason);
 });
-
-const { exec } = require("child_process");
 
 const server = app.listen(PORT, function() {
   const url = "http://localhost:" + PORT;

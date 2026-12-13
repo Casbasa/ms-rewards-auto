@@ -181,6 +181,37 @@ body {
   box-shadow: 1px 1.5px 0px var(--shadow-color);
 }
 
+.btn-update {
+  background: var(--surface-alt);
+  color: var(--text-main);
+  border: 2px solid var(--border-sketch);
+  padding: 6px 12px;
+  border-radius: 18px 14px 20px 16px / 14px 20px 16px 18px;
+  font-family: var(--font-hand);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 2px 3px 0px var(--shadow-color);
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.btn-update:hover {
+  border-color: var(--border-strong);
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1.5px 0px var(--shadow-color);
+}
+
+.btn-update.has-update {
+  background: var(--tint-green-bg);
+  border-color: var(--tint-green-bd);
+  color: var(--tint-green-fg);
+}
+
+.btn-update:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -25,6 +25,7 @@ document.addEventListener("DOMContentLoaded", function() {
   var chromePathEl = document.getElementById("chromePath");
 
   var btnLang = document.getElementById("btnLang");
+  var btnUpdate = document.getElementById("btnUpdate");
 
   var pollInterval = null;
   var lastLogSignature = "";
@@ -32,6 +33,7 @@ document.addEventListener("DOMContentLoaded", function() {
   var isLoggedInState = false;
   var lastChromeState = { found: null, detected: "" };
   var lastProgressState = { completed: 0, total: 0, isRunning: false };
+  var hasPendingUpdate = false;
 
   var I18N = {
     vi: {
@@ -39,6 +41,9 @@ document.addEventListener("DOMContentLoaded", function() {
       statusRunning: "Đang chạy...",
       statusStopped: "Đã dừng",
       btnShutdown: "🛑 Tắt Tool",
+      btnUpdate: "🔄 Cập nhật",
+      btnUpdateAvailable: "🆕 Có bản mới!",
+      btnUpdating: "⏳ Đang cập nhật...",
       configTitle: "⚙️ Cấu hình",
       btnLogin: "🔑 Đăng nhập Microsoft",
       btnLoginOpening: "⏳ Đang mở cửa sổ...",
@@ -81,6 +86,9 @@ document.addEventListener("DOMContentLoaded", function() {
       statusRunning: "Running...",
       statusStopped: "Stopped",
       btnShutdown: "🛑 Stop Tool",
+      btnUpdate: "🔄 Update",
+      btnUpdateAvailable: "🆕 Update ready!",
+      btnUpdating: "⏳ Updating...",
       configTitle: "⚙️ Settings",
       btnLogin: "🔑 Sign in to Microsoft",
       btnLoginOpening: "⏳ Opening window...",
@@ -140,6 +148,9 @@ document.addEventListener("DOMContentLoaded", function() {
     }
     progressLabel.textContent = t("progressPrefix") + lastProgressState.completed + " / " + lastProgressState.total;
     statusText.textContent = lastProgressState.isRunning ? t("statusRunning") : t("statusReady");
+    if (btnUpdate && !btnUpdate.disabled) {
+      btnUpdate.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
+    }
   }
 
   if (btnLang) {
@@ -166,6 +177,72 @@ document.addEventListener("DOMContentLoaded", function() {
   checkChromeAvailable();
   checkLoginStatus();
   startPollingStatus();
+  checkAppUpdate(false);
+
+  async function checkAppUpdate(manual) {
+    try {
+      var res = await fetch("/api/update/check");
+      var data = await res.json();
+      if (data.hasUpdate) {
+        hasPendingUpdate = true;
+        if (btnUpdate) {
+          btnUpdate.classList.add("has-update");
+          btnUpdate.textContent = t("btnUpdateAvailable");
+        }
+        appendLog(
+          currentLang === "en"
+            ? "🆕 New update available on GitHub" + (data.message ? " (" + data.message + ")" : "") + "! Click \"Update ready!\" to install."
+            : "🆕 Đã có bản cập nhật mới trên GitHub" + (data.message ? " (" + data.message + ")" : "") + "! Bấm \"Có bản mới!\" để tự động cập nhật.",
+          "success"
+        );
+      } else if (manual) {
+        appendLog(
+          currentLang === "en" ? "✅ You are already on the latest version." : "✅ Bạn đang dùng phiên bản mới nhất.",
+          "info"
+        );
+      }
+      return data;
+    } catch (err) {
+      if (manual) {
+        appendLog((currentLang === "en" ? "⚠️ Update check failed: " : "⚠️ Không kiểm tra được cập nhật: ") + err.message, "warning");
+      }
+      return null;
+    }
+  }
+
+  if (btnUpdate) {
+    btnUpdate.addEventListener("click", async function() {
+      btnUpdate.disabled = true;
+      btnUpdate.textContent = t("btnUpdating");
+      try {
+        if (!hasPendingUpdate) {
+          var check = await checkAppUpdate(true);
+          if (!check || !check.hasUpdate) {
+            btnUpdate.disabled = false;
+            btnUpdate.textContent = t("btnUpdate");
+            return;
+          }
+        }
+        appendLog(currentLang === "en" ? "⬇️ Downloading & installing update from GitHub..." : "⬇️ Đang tải và cài đặt bản cập nhật từ GitHub...", "info");
+        var res = await fetch("/api/update/apply", { method: "POST" });
+        var data = await res.json();
+        if (!res.ok) {
+          appendLog("❌ " + (data.error || "Update failed"), "error");
+          btnUpdate.disabled = false;
+          btnUpdate.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
+          return;
+        }
+        appendLog(currentLang === "en" ? "✅ Update installed! Restarting server..." : "✅ Đã cập nhật xong! Đang khởi động lại server...", "success");
+        setTimeout(function() {
+          location.reload();
+        }, 3000);
+      } catch (err) {
+        appendLog("❌ " + err.message, "error");
+        btnUpdate.disabled = false;
+        btnUpdate.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
+      }
+    });
+  }
 
   function loadConfig() {
     fetch("/api/config")

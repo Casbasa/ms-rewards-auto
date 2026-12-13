@@ -2,3 +2,4 @@ node_modules/
 profile/
 *.zip
 config.json
+.update-version
