@@ -1,6 +1,6 @@
 $WshShell = New-Object -ComObject WScript.Shell
 $DesktopPath = [System.Environment]::GetFolderPath('Desktop')
-$CurrentDir = $PSScriptRoot
+$CurrentDir = Split-Path -Parent $PSScriptRoot
 
 # 1. Shortcut Chay Tool
 $DesktopShortcut = $WshShell.CreateShortcut("$DesktopPath\MS Rewards Auto.lnk")
