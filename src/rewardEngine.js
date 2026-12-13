@@ -1,0 +1,1014 @@
+const puppeteer = require("puppeteer-core");
+const path = require("path");
+const fs = require("fs");
+
+// =============================================
+// TIM CHROME / EDGE TREN MAY WINDOWS
+// =============================================
+function findEdgePath() {
+  const localAppData = process.env.LOCALAPPDATA || "";
+  const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+  const programFilesX86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+
+  const candidates = [
+    path.join(localAppData, "Microsoft\\Edge\\Application\\msedge.exe"),
+    path.join(programFiles, "Microsoft\\Edge\\Application\\msedge.exe"),
+    path.join(programFilesX86, "Microsoft\\Edge\\Application\\msedge.exe")
+  ];
+
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+function findChromePath() {
+  const localAppData = process.env.LOCALAPPDATA || "";
+  const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+  const programFilesX86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+
+  const candidates = [
+    path.join(localAppData, "Google\\Chrome\\Application\\chrome.exe"),
+    path.join(programFiles, "Google\\Chrome\\Application\\chrome.exe"),
+    path.join(programFilesX86, "Google\\Chrome\\Application\\chrome.exe"),
+    path.join(localAppData, "Microsoft\\Edge\\Application\\msedge.exe"),
+    path.join(programFiles, "Microsoft\\Edge\\Application\\msedge.exe"),
+    path.join(programFilesX86, "Microsoft\\Edge\\Application\\msedge.exe"),
+  ];
+
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+// =============================================
+// TU KHOA TIM KIEM
+// =============================================
+const SAMPLE_SUBJECTS = [
+  "tin tuc cong nghe moi nhat 2026",
+  "thoi tiet ha noi da nang sai gon",
+  "ket qua bong da ngoai hang anh",
+  "cach lam banh mi viet nam",
+  "top phim chieu rap hay nhat",
+  "gia vang hom nay bao nhieu",
+  "hoc lap trinh javascript nodejs",
+  "game moi ra mat thang nay",
+  "dien thoai pin trau gia re",
+  "du lich sapa da lat mua nao dep",
+  "cong thuc nau com tam ngon",
+  "danh sach bai hat hot tiktok",
+  "gia xe may honda yamaha",
+  "lich thi dau champions league",
+  "kinh nghiem phuot tay bac",
+  "xe dien vinfast moi nhat",
+  "huong dan dung ai chatgpt",
+  "bi quyet hoc tieng anh cap toc",
+  "mon ngon moi ngay de lam",
+  "review tai nghe true wireless",
+  "so sanh iphone samsung galaxy",
+  "cach tiet kiem dien trong gia dinh",
+  "lich nghi le 2026 chinh thuc",
+  "top series phim netflix hay nhat",
+  "meo tang toc may tinh windows"
+];
+
+const SEARCH_PREFIXES = [
+  "tim hieu ve", "huong dan", "review", "chi tiet", "top 10",
+  "tin moi", "danh gia", "so sanh", "bang gia", "kinh nghiem"
+];
+
+function generateKeywords(count) {
+  count = count || 30;
+  const set = new Set();
+  while (set.size < count) {
+    const subject = SAMPLE_SUBJECTS[Math.floor(Math.random() * SAMPLE_SUBJECTS.length)];
+    const prefix = SEARCH_PREFIXES[Math.floor(Math.random() * SEARCH_PREFIXES.length)];
+    const suffix = Math.floor(Math.random() * 900 + 100);
+    set.add(prefix + " " + subject + " " + suffix);
+  }
+  return Array.from(set);
+}
+
+const MOBILE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36 EdgA/128.0.0.0";
+const MOBILE_UA_METADATA = {
+  brands: [
+    { brand: "Chromium", version: "128" },
+    { brand: "Not;A=Brand", version: "24" },
+    { brand: "Microsoft Edge", version: "128" }
+  ],
+  fullVersionList: [
+    { brand: "Chromium", version: "128.0.0.0" },
+    { brand: "Not;A=Brand", version: "24.0.0.0" },
+    { brand: "Microsoft Edge", version: "128.0.0.0" }
+  ],
+  platform: "Android",
+  platformVersion: "14.0.0",
+  architecture: "",
+  model: "SM-S918B",
+  mobile: true,
+  bitness: "",
+  wow64: false
+};
+const DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0";
+
+// =============================================
+// TASK MANAGER
+// =============================================
+class TaskManager {
+  constructor() {
+    this.isRunning = false;
+    this.shouldStop = false;
+    this.logs = [];
+    this.stats = {
+      total: 0, completed: 0, successful: 0, failed: 0,
+      cardCount: 0, cardsCompleted: 0, currentKeyword: "", currentMode: "",
+      pointsBefore: null, pointsAfter: null, pointsEarned: 0
+    };
+    this.loginStatus = "unknown";
+    this.activeBrowser = null;
+  }
+
+  addLog(message, type) {
+    type = type || "info";
+    const timestamp = new Date().toLocaleTimeString("vi-VN");
+    const logItem = { timestamp, message, type };
+    this.logs.push(logItem);
+    if (this.logs.length > 300) this.logs.shift();
+    console.log("[" + type.toUpperCase() + "] " + message);
+    return logItem;
+  }
+
+  async cleanUp() {
+    this.shouldStop = true;
+    if (this.activeBrowser) {
+      try {
+        await this.activeBrowser.close();
+      } catch (e) {}
+      this.activeBrowser = null;
+    }
+    this.isRunning = false;
+  }
+
+  async stop() {
+    if (this.isRunning) {
+      this.shouldStop = true;
+      this.addLog("Đã phát lệnh dừng...", "warning");
+      if (this.activeBrowser) {
+        try {
+          await this.activeBrowser.close();
+        } catch (e) {}
+        this.activeBrowser = null;
+      }
+    }
+  }
+
+  getStatus() {
+    return {
+      isRunning: this.isRunning,
+      loginStatus: this.loginStatus,
+      stats: this.stats,
+      logs: this.logs,
+      chromePath: findChromePath()
+    };
+  }
+
+  async openLoginWindow(chromePath) {
+    const execPath = chromePath || findChromePath();
+    if (!execPath) throw new Error("Không tìm thấy Chrome/Edge trên máy. Hãy cài Chrome hoặc Edge.");
+
+    const profileDir = path.join(__dirname, "..", "profile");
+    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+
+    this.loginStatus = "logging_in";
+    this.addLog("🌐 Đang mở cửa sổ đăng nhập Microsoft...", "info");
+
+    const browser = await puppeteer.launch({
+      executablePath: execPath,
+      headless: false,
+      userDataDir: profileDir,
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-blink-features=AutomationControlled",
+        "--window-size=1280,800"
+      ],
+      defaultViewport: null
+    });
+    this.activeBrowser = browser;
+
+    const pages = await browser.pages();
+    const page = pages[0] || await browser.newPage();
+    await page.goto("https://rewards.microsoft.com", { waitUntil: "domcontentloaded", timeout: 30000 });
+
+    this.addLog("🔑 Hãy đăng nhập tài khoản Microsoft trong cửa sổ vừa mở. Sau khi xong hãy đóng cửa sổ lại.", "info");
+
+    await new Promise((resolve) => {
+      browser.on("disconnected", () => {
+        this.activeBrowser = null;
+        resolve();
+      });
+    });
+
+    // Xac minh lai xem phien dang nhap da thuc su hop le chua
+    const verify = await this._verifyProfileLoggedIn(execPath, profileDir);
+    if (verify.loggedIn) {
+      this.loginStatus = "logged_in";
+      this.addLog("✅ Đã xác nhận đăng nhập thành công! (Điểm hiện tại: " + (verify.points !== null ? verify.points : "N/A") + ")", "success");
+      return { success: true, loggedIn: true };
+    } else {
+      this.loginStatus = "not_logged_in";
+      this.addLog("❌ Chưa thấy phiên đăng nhập Microsoft hợp lệ (" + verify.reason + "). Hãy thử đăng nhập lại.", "error");
+      return { success: false, loggedIn: false };
+    }
+  }
+
+  async _verifyProfileLoggedIn(execPath, profileDir) {
+    let checkBrowser = null;
+    try {
+      checkBrowser = await puppeteer.launch({
+        executablePath: execPath,
+        headless: "new",
+        userDataDir: profileDir,
+        args: [
+          "--no-sandbox",
+          "--disable-setuid-sandbox",
+          "--disable-dev-shm-usage",
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--disable-blink-features=AutomationControlled",
+          "--window-size=1280,800"
+        ],
+        defaultViewport: { width: 1280, height: 800 }
+      });
+      const page = await checkBrowser.newPage();
+      await page.setUserAgent(DESKTOP_UA);
+      const res = await this._checkRewardsAuth(page);
+      await page.close().catch(() => {});
+      return res;
+    } catch (e) {
+      return { loggedIn: false, points: null, reason: e.message };
+    } finally {
+      if (checkBrowser) await checkBrowser.close().catch(() => {});
+    }
+  }
+
+  async _checkRewardsAuth(page) {
+    try {
+      await page.goto("https://rewards.bing.com/", { waitUntil: "networkidle2", timeout: 25000 });
+    } catch (e) {
+      // fallback wait if networkidle2 times out
+    }
+    await new Promise(r => setTimeout(r, 2000));
+
+    const url = page.url();
+    if (
+      url.includes("login.microsoftonline") ||
+      url.includes("login.live.com") ||
+      url.includes("login.microsoft.com") ||
+      url.includes("/about")
+    ) {
+      return { loggedIn: false, points: null, reason: "Chuyển hướng về trang đăng nhập/giới thiệu (" + url + ")" };
+    }
+
+    const info = await page.evaluate(() => {
+      const bodyText = (document.body && document.body.innerText) || "";
+      const hasDashboardData =
+        bodyText.includes("Available points") ||
+        bodyText.includes("Điểm khả dụng") ||
+        bodyText.includes("Today's points") ||
+        bodyText.includes("Điểm hôm nay") ||
+        !!document.querySelector("[data-testid='available-points'], .pointsValue, #balanceToolTipDiv");
+
+      // Thu doc so diem tu script/DOM
+      let points = null;
+      const scripts = document.querySelectorAll("script");
+      for (const s of scripts) {
+        const txt = s.textContent || "";
+        const m = txt.match(/"availablePoints"\s*:\s*(\d+)/);
+        if (m) {
+          points = parseInt(m[1], 10);
+          break;
+        }
+      }
+      if (points === null) {
+        const mText = bodyText.match(/(?:Available points|Điểm khả dụng|Today's points)[^\d]*([\d,.]+)/i);
+        if (mText) {
+          const parsed = parseInt(mText[1].replace(/[,.]/g, ""), 10);
+          if (!isNaN(parsed)) points = parsed;
+        }
+      }
+
+      const signInBtn = Array.from(document.querySelectorAll("a, button")).find(el => {
+        const t = (el.innerText || "").trim().toLowerCase();
+        return t === "sign in" || t === "đăng nhập";
+      });
+
+      return { hasDashboardData, points, hasSignInBtn: !!signInBtn };
+    });
+
+    if (!info.hasDashboardData && info.hasSignInBtn) {
+      return { loggedIn: false, points: null, reason: "Trang Rewards vẫn hiện nút Sign in" };
+    }
+
+    if (!info.hasDashboardData && info.points === null) {
+      return { loggedIn: false, points: null, reason: "Không đọc được dữ liệu tài khoản Rewards tại " + url };
+    }
+
+    return { loggedIn: true, points: info.points, reason: "OK" };
+  }
+
+  async _ensureBingSignedIn(page) {
+    await page.setUserAgent(DESKTOP_UA);
+    await page.setViewport({ width: 1280, height: 800 });
+    try {
+      await page.goto("https://www.bing.com/?mkt=vi-VN", { waitUntil: "networkidle2", timeout: 20000 });
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 1500));
+
+    let bingAuth = await this._readBingAuthState(page);
+    if (!bingAuth.signedIn) {
+      // Thu kich hoat SSO tu dong cua Bing
+      try {
+        await page.goto("https://www.bing.com/fd/auth/signin?action=interactive&provider=windows_live_id&return_url=https%3A%2F%2Fwww.bing.com%2F", {
+          waitUntil: "networkidle2",
+          timeout: 20000
+        });
+        await new Promise(r => setTimeout(r, 2000));
+        bingAuth = await this._readBingAuthState(page);
+      } catch (e) {}
+    }
+    return bingAuth;
+  }
+
+  async _readBingAuthState(page) {
+    return await page.evaluate(() => {
+      const id_n = document.querySelector("#id_n");
+      const id_s = document.querySelector("#id_s");
+      const id_l = document.querySelector("#id_l");
+      const id_rc = document.querySelector("#id_rc");
+      const id_h = document.querySelector("#id_h");
+      const id_p = document.querySelector("#id_p");
+
+      const userName = id_n ? id_n.innerText.trim() : "";
+      let signInText = "";
+      if (id_s && getComputedStyle(id_s).display !== "none") {
+        signInText = id_s.innerText.trim();
+      } else if (id_l && getComputedStyle(id_l).display !== "none") {
+        const txt = id_l.innerText.trim();
+        if (/sign in|đăng nhập/i.test(txt)) signInText = txt;
+      }
+
+      // Lay diem tu #id_rc (trang chu Bing) hoac #id_h (trang ket qua tim kiem)
+      let bingPoints = null;
+      const rcText = id_rc ? id_rc.innerText.trim().replace(/[,.]/g, "") : "";
+      if (rcText && /^\d+$/.test(rcText)) {
+        bingPoints = parseInt(rcText, 10);
+      } else if (id_h) {
+        const hText = (id_h.innerText || "").trim();
+        if (/sign in|đăng nhập/i.test(hText) && !signInText) {
+          signInText = hText;
+        }
+        const m = hText.match(/\b(\d[\d,.]*)\b/);
+        if (m) {
+          const parsed = parseInt(m[1].replace(/[,.]/g, ""), 10);
+          if (!isNaN(parsed)) bingPoints = parsed;
+        }
+      }
+
+      const hasCaptcha = !!document.querySelector("#b_captcha, .b_captcha, iframe[src*='captcha']");
+      const signedIn = (Boolean(userName) || Boolean(id_p) || bingPoints !== null) && !signInText;
+      return { signedIn, userName, bingPoints, signInText, hasCaptcha };
+    });
+  }
+
+  async startTask(opts) {
+    const mode = opts.mode || "both";
+    const count = opts.count || 20;
+    const minDelay = opts.minDelay || 4;
+    const maxDelay = opts.maxDelay || 8;
+    const autoClaimCards = opts.autoClaimCards !== false;
+    const autoCooldownWait = opts.autoCooldownWait !== false;
+    const edgeBrowsingStreak = opts.edgeBrowsingStreak === true;
+    const chromePath = opts.chromePath;
+    const headless = opts.headless !== false;
+
+    if (this.isRunning) throw new Error("Nhiệm vụ đang chạy!");
+
+    let execPath = chromePath || findChromePath();
+    if (edgeBrowsingStreak) {
+      const edgePath = findEdgePath();
+      if (edgePath) {
+        execPath = edgePath;
+      } else {
+        this.addLog("⚠️ Không tìm thấy Microsoft Edge (msedge.exe), sẽ dùng Chrome mặc định.", "warning");
+      }
+    }
+    if (!execPath) throw new Error("Không tìm thấy Chrome/Edge. Hãy cài Chrome hoặc Edge trước.");
+
+    const profileDir = path.join(__dirname, "..", "profile");
+    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+
+    this.isRunning = true;
+    this.shouldStop = false;
+    this.logs = [];
+    this.stats = {
+      total: 0, completed: 0, successful: 0, failed: 0,
+      cardCount: 0, cardsCompleted: 0, currentKeyword: "", currentMode: "",
+      pointsBefore: null, pointsAfter: null, pointsEarned: 0
+    };
+
+    let browser = null;
+    try {
+      this.addLog("🚀 Khởi động Chrome (" + (headless ? "Ẩn cửa sổ" : "Hiện cửa sổ") + ")...", "info");
+
+      browser = await puppeteer.launch({
+        executablePath: execPath,
+        headless: headless,
+        userDataDir: profileDir,
+        args: [
+          "--no-sandbox",
+          "--disable-setuid-sandbox",
+          "--disable-dev-shm-usage",
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--disable-blink-features=AutomationControlled",
+          "--disable-infobars",
+          "--window-size=1280,800"
+        ],
+        defaultViewport: { width: 1280, height: 800 }
+      });
+      this.activeBrowser = browser;
+
+      // Kiem tra dang nhap thuc te tren rewards.bing.com
+      this.addLog("🔍 Kiểm tra phiên đăng nhập Microsoft Rewards...", "info");
+      const checkPage = await browser.newPage();
+      await checkPage.setUserAgent(DESKTOP_UA);
+      const auth = await this._checkRewardsAuth(checkPage);
+
+      if (!auth.loggedIn) {
+        await checkPage.close().catch(() => {});
+        await browser.close();
+        this.activeBrowser = null;
+        this.isRunning = false;
+        this.loginStatus = "not_logged_in";
+        this.addLog("❌ Chưa đăng nhập Microsoft Rewards (" + auth.reason + "). Hãy bấm \"Đăng xuất\" rồi \"Đăng nhập\" lại!", "error");
+        return;
+      }
+
+      this.stats.pointsBefore = auth.points;
+      this.loginStatus = "logged_in";
+      this.addLog("✅ Đã xác nhận đăng nhập Rewards! Điểm ban đầu: " + (auth.points !== null ? auth.points : "N/A"), "success");
+
+      // Kiem tra phien dang nhap tren bing.com (bat buoc de tinh diem search)
+      this.addLog("🔍 Kiểm tra phiên đăng nhập trên Bing.com...", "info");
+      const bingAuth = await this._ensureBingSignedIn(checkPage);
+      await checkPage.close().catch(() => {});
+
+      if (!bingAuth.signedIn) {
+        await browser.close();
+        this.activeBrowser = null;
+        this.isRunning = false;
+        this.loginStatus = "not_logged_in";
+        this.addLog("❌ Tài khoản chưa đăng nhập trên Bing.com nên tìm kiếm sẽ KHÔNG được cộng điểm! Hãy bấm \"Đăng xuất\" rồi đăng nhập lại (mở cả bing.com nếu cần).", "error");
+        return;
+      }
+      this.addLog("✅ Bing.com đã đăng nhập (" + (bingAuth.userName || "OK") + (bingAuth.bingPoints !== null ? " | " + bingAuth.bingPoints + " điểm" : "") + ")", "success");
+
+      // PHAN 1: CARDS
+      if (autoClaimCards && !this.shouldStop) {
+        await this._doCards(browser, minDelay);
+      }
+
+      // PHAN 2: SEARCH
+      if (!this.shouldStop) {
+        await this._doSearch(browser, {
+          mode: mode,
+          count: count,
+          minDelay: minDelay,
+          maxDelay: maxDelay,
+          autoCooldownWait: autoCooldownWait,
+          initialBingPoints: bingAuth.bingPoints
+        });
+      }
+
+      // PHAN 3: EDGE BROWSING STREAK (30 phut)
+      if (edgeBrowsingStreak && !this.shouldStop) {
+        await this._doEdgeBrowsingStreak(browser);
+      }
+
+      // Kiem tra lai diem sau khi chay xong
+      if (!this.shouldStop) {
+        const endPage = await browser.newPage();
+        await endPage.setUserAgent(DESKTOP_UA);
+        const endAuth = await this._checkRewardsAuth(endPage);
+        await endPage.close().catch(() => {});
+        this.stats.pointsAfter = endAuth.points;
+        if (this.stats.pointsBefore !== null && endAuth.points !== null) {
+          this.stats.pointsEarned = endAuth.points - this.stats.pointsBefore;
+          this.addLog("💰 Tổng điểm Rewards: " + this.stats.pointsBefore + " → " + endAuth.points + " (+" + this.stats.pointsEarned + " điểm)", this.stats.pointsEarned > 0 ? "success" : "warning");
+        }
+      }
+
+      this.addLog("🎉 HOÀN TẤT TOÀN BỘ NHIỆM VỤ!", "success");
+
+    } catch (err) {
+      this.addLog("❌ Lỗi: " + err.message, "error");
+      console.error(err);
+    } finally {
+      if (browser) {
+        try {
+          await browser.close();
+        } catch (e) {}
+        this.activeBrowser = null;
+      }
+      this.isRunning = false;
+      this.shouldStop = false;
+    }
+  }
+
+  async _doCards(browser, minDelay) {
+    this.addLog("🎯 PHẦN 1: Quét thẻ nhiệm vụ & Keep Earning tại rewards.bing.com/earn...", "info");
+    try {
+      const page = await browser.newPage();
+      await page.setUserAgent(DESKTOP_UA);
+      await page.goto("https://rewards.bing.com/earn", { waitUntil: "networkidle2", timeout: 30000 }).catch(function(){});
+      await new Promise(function(r) { setTimeout(r, 3500); });
+
+      const cardLinks = await page.evaluate(function() {
+        var cards = [];
+        var seen = new Set();
+
+        function addCard(url, title, domIndex) {
+          if (!url) return;
+          url = url.replace(/\\u0026/g, "&");
+          if (!url.startsWith("http")) url = "https://rewards.bing.com" + url;
+          if (
+            seen.has(url) ||
+            url.includes("/redeem") ||
+            url.includes("/about") ||
+            url.includes("privacy") ||
+            url.includes("terms") ||
+            url.includes("spotlight/imagepuzzle") ||
+            url === "https://rewards.bing.com/" ||
+            url === "https://rewards.bing.com/earn" ||
+            url === "https://rewards.microsoft.com/"
+          ) {
+            return;
+          }
+          seen.add(url);
+          cards.push({
+            href: url,
+            title: (title || "Thẻ nhiệm vụ").replace(/\s+/g, " ").trim().substring(0, 70),
+            domIndex: domIndex,
+            isQuest: /\/earn\/quest\//i.test(url)
+          });
+        }
+
+        // 1. Quet truc tiep cac the co "+diem" tren giao dien rewards.bing.com/earn
+        var earnAnchors = document.querySelectorAll("a[href]");
+        for (var a = 0; a < earnAnchors.length; a++) {
+          var anchor = earnAnchors[a];
+          if (
+            anchor.hasAttribute("disabled") ||
+            anchor.hasAttribute("data-disabled") ||
+            anchor.getAttribute("aria-disabled") === "true"
+          ) {
+            continue;
+          }
+          var txt = (anchor.innerText || "").replace(/\s+/g, " ").trim();
+          if (/\+\s*(5|10|15|20|30|50|100)\b/.test(txt)) {
+            addCard(anchor.href, txt, a);
+          }
+        }
+
+        // 2. Fallback: doc tu du lieu JSON dashboard cu (neu co)
+        var scripts = document.querySelectorAll("script");
+        for (var s = 0; s < scripts.length; s++) {
+          var text = scripts[s].textContent || "";
+          if (text.includes("dailySetPromotions") || text.includes("morePromotions")) {
+            var blockMatches = text.matchAll(/\{[^{}]*"destinationUrl"\s*:\s*"([^"]+)"[^{}]*"complete"\s*:\s*(true|false)[^{}]*\}/g);
+            for (var bm of blockMatches) {
+              if (bm[2] === "false") {
+                addCard(bm[1], "Thẻ nhiệm vụ chưa hoàn thành", -1);
+              }
+            }
+          }
+        }
+
+        return cards.slice(0, 15);
+      });
+
+      this.stats.cardCount = cardLinks.length;
+
+      if (cardLinks.length === 0) {
+        await page.close().catch(function(){});
+        this.addLog("✨ Không tìm thấy thẻ chưa làm (có thể đã hoàn thành hết hôm nay).", "success");
+        return;
+      }
+
+      this.addLog("🎁 Phát hiện " + cardLinks.length + " thẻ nhiệm vụ chưa hoàn thành!", "success");
+
+      for (var i = 0; i < cardLinks.length; i++) {
+        if (this.shouldStop) break;
+        var card = cardLinks[i];
+        this.addLog("💳 Thẻ [" + (i+1) + "/" + cardLinks.length + "]: \"" + card.title + "\"", "info");
+
+        var cardPage = null;
+        try {
+          if (card.domIndex >= 0) {
+            var targetPromise = browser.waitForTarget(function(t) {
+              return t.opener() === page.target();
+            }, { timeout: 6000 }).catch(function() { return null; });
+
+            await page.evaluate(function(idx) {
+              var anchors = document.querySelectorAll("a[href]");
+              var el = anchors[idx];
+              if (el) {
+                el.scrollIntoView({ block: "center" });
+                el.click();
+              }
+            }, card.domIndex);
+
+            var newTarget = await targetPromise;
+            if (newTarget) {
+              cardPage = await newTarget.page();
+              await cardPage.setUserAgent(DESKTOP_UA).catch(function(){});
+              await cardPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(function(){});
+            }
+          }
+
+          if (!cardPage) {
+            cardPage = await browser.newPage();
+            await cardPage.setUserAgent(DESKTOP_UA);
+            await cardPage.goto(card.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(function(){});
+          }
+
+          await new Promise(function(r) { setTimeout(r, 2500 + Math.random() * 1000); });
+          var solvedMsg = "";
+          if (card.isQuest || /\/earn\/quest\//i.test(cardPage.url())) {
+            solvedMsg = await this._solveWebQuest(browser, cardPage);
+          } else {
+            solvedMsg = await this._solveCardInteractions(cardPage);
+          }
+          this.stats.cardsCompleted++;
+          this.addLog("✅ Đã xử lý thẻ [" + (i+1) + "]" + (solvedMsg ? " (" + solvedMsg + ")" : ""), "success");
+        } catch(err) {
+          this.addLog("⚠️ Lỗi thẻ [" + (i+1) + "]: " + err.message.substring(0, 80), "warning");
+        } finally {
+          if (cardPage) await cardPage.close().catch(function(){});
+        }
+
+        if (i < cardLinks.length - 1 && !this.shouldStop) {
+          var delay = (Math.random() * 3 + 2) * 1000;
+          this.addLog("⏳ Nghỉ " + (delay/1000).toFixed(1) + "s...", "debug");
+          await new Promise(function(r) { setTimeout(r, delay); });
+        }
+      }
+
+      await page.close().catch(function(){});
+      this.addLog("🎯 Thẻ: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " hoàn thành.", "success");
+    } catch(err) {
+      this.addLog("⚠️ Lỗi phần thẻ: " + err.message, "warning");
+    }
+  }
+
+  async _doSearch(browser, opts) {
+    var mode = opts.mode;
+    var count = opts.count;
+    var minDelay = opts.minDelay;
+    var maxDelay = opts.maxDelay;
+    var autoCooldownWait = opts.autoCooldownWait !== false;
+    var lastBingPoints = opts.initialBingPoints !== undefined ? opts.initialBingPoints : null;
+    var noGainStreak = 0;
+    var cooldownWarned = false;
+    var cooldownWaits = 0;
+
+    var mobileCount = (mode === "both" || mode === "mobile") ? count : 0;
+    var desktopCount = (mode === "both" || mode === "desktop") ? count : 0;
+
+    var taskQueue = [];
+    if (mobileCount > 0) generateKeywords(mobileCount).forEach(function(kw) { taskQueue.push({ keyword: kw, mode: "mobile" }); });
+    if (desktopCount > 0) generateKeywords(desktopCount).forEach(function(kw) { taskQueue.push({ keyword: kw, mode: "desktop" }); });
+    if (mode === "both") taskQueue.sort(function() { return Math.random() - 0.5; });
+
+    this.stats.total = taskQueue.length;
+    this.addLog("🔍 PHẦN 2: Tìm kiếm Bing (" + taskQueue.length + " lượt | " + mode.toUpperCase() + " | Delay " + minDelay + "-" + maxDelay + "s)...", "success");
+
+    var desktopPage = null;
+    var mobilePage = null;
+
+    try {
+      for (var i = 0; i < taskQueue.length; i++) {
+        if (this.shouldStop) { this.addLog("✋ Đã dừng.", "warning"); break; }
+
+        var item = taskQueue[i];
+        this.stats.currentKeyword = item.keyword;
+        this.stats.currentMode = item.mode;
+        var isMobile = item.mode === "mobile";
+        var modeTag = isMobile ? "📱 [MOBILE]" : "💻 [DESKTOP]";
+
+        this.addLog(modeTag + " (" + (i+1) + "/" + taskQueue.length + ") \"" + item.keyword + "\"", "info");
+
+        try {
+          var page;
+          if (isMobile) {
+            if (!mobilePage || mobilePage.isClosed()) {
+              mobilePage = await browser.newPage();
+              await mobilePage.setUserAgent(MOBILE_UA, MOBILE_UA_METADATA);
+              await mobilePage.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+              await mobilePage.setExtraHTTPHeaders({
+                "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
+              });
+            }
+            page = mobilePage;
+          } else {
+            if (!desktopPage || desktopPage.isClosed()) {
+              desktopPage = await browser.newPage();
+              await desktopPage.setUserAgent(DESKTOP_UA);
+              await desktopPage.setViewport({ width: 1280, height: 800 });
+              await desktopPage.setExtraHTTPHeaders({
+                "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
+              });
+            }
+            page = desktopPage;
+          }
+
+          var searchUrl = "https://www.bing.com/search?q=" + encodeURIComponent(item.keyword) + "&form=QBLH&mkt=vi-VN";
+          await page.goto(searchUrl, { waitUntil: "networkidle2", timeout: 20000 }).catch(function(){});
+          await page.waitForSelector("#b_results", { timeout: 6000 }).catch(function(){});
+
+          await new Promise(function(r) { setTimeout(r, 1000 + Math.random() * 800); });
+          await page.evaluate(function() { window.scrollBy(0, Math.random() * 300 + 100); });
+          await new Promise(function(r) { setTimeout(r, 800 + Math.random() * 600); });
+
+          var finalUrl = page.url();
+          if (!finalUrl.includes("bing.com")) {
+            this.stats.failed++;
+            this.addLog("⚠️ Redirect lạ: " + finalUrl.substring(0, 60), "warning");
+          } else {
+            var state = await this._readBingAuthState(page);
+            if (state.hasCaptcha) {
+              this.stats.failed++;
+              this.addLog("🛑 Bing yêu cầu xác minh Captcha! Dừng để tránh khóa tài khoản.", "error");
+              break;
+            }
+            if (!isMobile && !state.signedIn) {
+              this.stats.failed++;
+              this.addLog("❌ Bing bị mất trạng thái đăng nhập (không hiện tên/điểm). Dừng tác vụ!", "error");
+              break;
+            }
+
+            this.stats.successful++;
+            var pointMsg = "";
+            if (state.bingPoints !== null) {
+              if (lastBingPoints !== null && state.bingPoints > lastBingPoints) {
+                var gained = state.bingPoints - lastBingPoints;
+                pointMsg = " (+" + gained + "đ → " + state.bingPoints + ")";
+                noGainStreak = 0;
+              } else {
+                noGainStreak++;
+                pointMsg = " (Bing: " + state.bingPoints + "đ)";
+              }
+              lastBingPoints = state.bingPoints;
+            }
+            this.addLog("✅ OK - \"" + item.keyword + "\"" + pointMsg, "success");
+
+            if (noGainStreak >= 5) {
+              if (cooldownWaits > 0) {
+                this.addLog("🛑 Sau khi chờ cooldown điểm vẫn không tăng — tài khoản có thể đã đạt giới hạn điểm hôm nay. Dừng sớm!", "warning");
+                break;
+              }
+              if (autoCooldownWait && cooldownWaits < 2 && i < taskQueue.length - 1) {
+                cooldownWaits++;
+                this.addLog("⏳ 5 lượt liên tiếp điểm không tăng (gặp Cooldown). Đang chờ 15 phút để chạy tiếp...", "warning");
+                var waitSeconds = 15 * 60;
+                for (var s = waitSeconds; s > 0; s--) {
+                  if (this.shouldStop) break;
+                  if (s < waitSeconds && s % 180 === 0) {
+                    this.addLog("⏳ Cooldown: còn " + Math.ceil(s / 60) + " phút...", "debug");
+                  }
+                  await new Promise(function(r) { setTimeout(r, 1000); });
+                }
+                if (this.shouldStop) break;
+                noGainStreak = 0;
+                cooldownWarned = false;
+                this.addLog("▶️ Hết thời gian chờ cooldown, tiếp tục tìm kiếm...", "info");
+              } else if (!cooldownWarned) {
+                cooldownWarned = true;
+                this.addLog("⚠️ 5 lượt liên tiếp điểm Bing không tăng — có thể tài khoản đang bị cooldown 15 phút hoặc đã đạt giới hạn điểm tìm kiếm hôm nay.", "warning");
+              }
+            }
+          }
+        } catch(err) {
+          this.stats.failed++;
+          this.addLog("❌ " + err.message.substring(0, 100), "error");
+        } finally {
+          this.stats.completed++;
+        }
+
+        if (i < taskQueue.length - 1 && !this.shouldStop) {
+          var delayMs = (Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay) * 1000;
+          this.addLog("⏳ Chờ " + (delayMs/1000) + "s...", "debug");
+          await new Promise(function(r) { setTimeout(r, delayMs); });
+        }
+      }
+    } finally {
+      if (desktopPage) await desktopPage.close().catch(function(){});
+      if (mobilePage) await mobilePage.close().catch(function(){});
+    }
+
+    this.addLog("📊 Kết quả: " + this.stats.successful + " OK / " + this.stats.failed + " lỗi.", "success");
+  }
+
+  async _solveCardInteractions(page) {
+    try {
+      // 1. Thu Daily Poll (#btoption0 / #btoption1 / .bt_PollRadio)
+      const pollClicked = await page.evaluate(() => {
+        const pollSelectors = ["#btoption0", "#btoption1", ".bt_PollRadio", "a[id^='btoption']"];
+        for (const sel of pollSelectors) {
+          const el = document.querySelector(sel);
+          if (el) {
+            el.click();
+            return true;
+          }
+        }
+        return false;
+      });
+      if (pollClicked) {
+        await new Promise(r => setTimeout(r, 2000));
+        return "Đã chọn Poll";
+      }
+
+      // 2. Thu Quiz (#rqStartQuiz / [id^='rqAnswerOption'] / .wk_OptionClickClass)
+      const startClicked = await page.evaluate(() => {
+        const startBtn = document.querySelector("#rqStartQuiz, input[type='button'][value*='Start'], .rq_button");
+        if (startBtn) {
+          startBtn.click();
+          return true;
+        }
+        return false;
+      });
+      if (startClicked) {
+        await new Promise(r => setTimeout(r, 2000));
+      }
+
+      let steps = 0;
+      for (let round = 0; round < 12; round++) {
+        if (this.shouldStop) break;
+        const done = await page.evaluate(() => {
+          return !!document.querySelector("#quizCompleteContainer, .rqCompleted, #rqPointsText");
+        });
+        if (done && steps > 0) break;
+
+        const answered = await page.evaluate(() => {
+          const optionSelectors = [
+            "[id^='rqAnswerOption']:not([disabled])",
+            ".wk_OptionClickClass",
+            ".rqOption",
+            ".b_cards .b_rich a"
+          ];
+          for (const sel of optionSelectors) {
+            const opts = Array.from(document.querySelectorAll(sel));
+            const visible = opts.find(el => el.offsetParent !== null);
+            if (visible) {
+              visible.click();
+              return true;
+            }
+          }
+          return false;
+        });
+
+        if (!answered) break;
+        steps++;
+        await new Promise(r => setTimeout(r, 1500 + Math.random() * 800));
+      }
+
+      if (steps > 0) return "Đã trả lời Quiz (" + steps + " bước)";
+    } catch (e) {
+      // ignore interaction errors
+    }
+    return "";
+  }
+
+  async _solveWebQuest(browser, questPage) {
+    let completedSteps = 0;
+    const clickedUrls = new Set();
+
+    try {
+      for (let round = 0; round < 5; round++) {
+        if (this.shouldStop) break;
+        await new Promise(r => setTimeout(r, 1500));
+
+        const subTask = await questPage.evaluate((alreadyClicked) => {
+          const anchors = Array.from(document.querySelectorAll("a[href]"));
+          for (let i = 0; i < anchors.length; i++) {
+            const a = anchors[i];
+            const href = a.href || "";
+            if (
+              alreadyClicked.includes(href) ||
+              a.disabled ||
+              a.hasAttribute("disabled") ||
+              a.hasAttribute("data-disabled") ||
+              a.getAttribute("aria-disabled") === "true"
+            ) {
+              continue;
+            }
+            if (
+              (href.includes("bing.com/search") || href.includes("PUBL=RewardsDO")) &&
+              !href.includes("rwgbopen=1") &&
+              !href.includes("account/general")
+            ) {
+              return { index: i, href: href, text: (a.innerText || "").trim() };
+            }
+          }
+          return null;
+        }, Array.from(clickedUrls));
+
+        if (!subTask) break;
+        clickedUrls.add(subTask.href);
+
+        const targetPromise = browser.waitForTarget(t => t.opener() === questPage.target(), { timeout: 6000 }).catch(() => null);
+        await questPage.evaluate((idx) => {
+          const el = document.querySelectorAll("a[href]")[idx];
+          if (el) {
+            el.scrollIntoView({ block: "center" });
+            el.click();
+          }
+        }, subTask.index);
+
+        let subPage = null;
+        const newTarget = await targetPromise;
+        if (newTarget) {
+          subPage = await newTarget.page();
+          await subPage.setUserAgent(DESKTOP_UA).catch(() => {});
+          await subPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(() => {});
+        } else {
+          subPage = await browser.newPage();
+          await subPage.setUserAgent(DESKTOP_UA);
+          await subPage.goto(subTask.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(() => {});
+        }
+
+        await new Promise(r => setTimeout(r, 2500 + Math.random() * 1000));
+        if (subPage) await subPage.close().catch(() => {});
+        completedSteps++;
+        this.addLog("   ↳ Quest task [" + completedSteps + "]: \"" + (subTask.text || "Task") + "\"", "info");
+
+        await questPage.reload({ waitUntil: "networkidle2", timeout: 20000 }).catch(() => {});
+      }
+    } catch (e) {
+      // ignore quest error
+    }
+
+    return completedSteps > 0 ? "Quest: " + completedSteps + " bước" : "Quest đã mở";
+  }
+
+  async _doEdgeBrowsingStreak(browser) {
+    this.addLog("🌐 PHẦN 3: Giữ Edge duyệt web 30 phút (Edge Browsing Streak)...", "info");
+    const browseUrls = [
+      "https://www.bing.com/",
+      "https://www.msn.com/",
+      "https://rewards.bing.com/earn"
+    ];
+    let page = null;
+    try {
+      page = await browser.newPage();
+      await page.setUserAgent(DESKTOP_UA);
+      await page.setViewport({ width: 1280, height: 800 });
+
+      const totalSeconds = 30 * 60;
+      for (let elapsed = 0; elapsed < totalSeconds; elapsed++) {
+        if (this.shouldStop) break;
+        if (elapsed % 90 === 0) {
+          const targetUrl = browseUrls[(elapsed / 90) % browseUrls.length];
+          await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {});
+          await page.evaluate(() => window.scrollBy(0, 200 + Math.random() * 300)).catch(() => {});
+        }
+        if (elapsed > 0 && elapsed % 300 === 0) {
+          const remainMin = Math.ceil((totalSeconds - elapsed) / 60);
+          this.addLog("⏳ Edge Browsing Streak: còn " + remainMin + " phút...", "debug");
+        }
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      if (!this.shouldStop) {
+        this.addLog("✅ Đã hoàn thành 30 phút duyệt web trên Edge!", "success");
+      }
+    } catch (e) {
+      this.addLog("⚠️ Lỗi Edge Browsing Streak: " + e.message.substring(0, 80), "warning");
+    } finally {
+      if (page) await page.close().catch(() => {});
+    }
+  }
+}
+
+const taskManager = new TaskManager();
+
+module.exports = {
+  taskManager,
+  findChromePath,
+  findEdgePath,
+  generateKeywords
+};
