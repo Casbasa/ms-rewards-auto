@@ -12,47 +12,60 @@
 </head>
 <body>
   <div class="app-container">
-    
     <header class="app-header">
       <div class="logo-group">
-        <div class="logo-icon">✨</div>
+        <div class="logo-icon" aria-hidden="true">
+          <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19.5 10l-5.6 1.8L12 17l-1.9-5.2L4.5 10l5.6-1.7z"/><path d="M19 16l.8 2.2 2.2.8-2.2.8L19 22l-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+        </div>
         <div>
           <h1>MS Rewards Auto <span class="version-tag">v2</span></h1>
         </div>
       </div>
       <div class="header-actions">
-        <button type="button" class="btn-update" id="btnUpdate" data-i18n="btnUpdate">🔄 Cập nhật</button>
-        <button type="button" class="btn-lang" id="btnLang" title="Switch language / Đổi ngôn ngữ">🌐 VI</button>
+        <button type="button" class="btn-update" id="btnUpdate">
+          <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5"/><path d="M20 20v-4h-4"/></svg>
+          <span data-i18n="btnUpdate">Cập nhật</span>
+        </button>
+        <button type="button" class="btn-lang" id="btnLang" title="Switch language / Đổi ngôn ngữ">
+          <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 9.5h17"/><path d="M3.5 14.5h17"/><path d="M12 3a13 13 0 0 1 0 18"/><path d="M12 3a13 13 0 0 0 0 18"/></svg>
+          <span id="langCode">VI</span>
+        </button>
         <div class="status-badge" id="statusBadge">
           <span class="dot"></span>
           <span id="statusText" data-i18n="statusReady">Sẵn sàng</span>
         </div>
-        <button type="button" class="btn btn-shutdown" id="btnShutdown" title="Tắt hoàn toàn server và Chrome" data-i18n="btnShutdown">
-          🛑 Tắt Tool
+        <button type="button" class="btn btn-shutdown" id="btnShutdown" title="Tắt hoàn toàn server và Chrome">
+          <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.8 6.8a8 8 0 1 0 10.4 0"/></svg>
+          <span data-i18n="btnShutdown">Tắt Tool</span>
         </button>
       </div>
     </header>
 
     <main class="dashboard-grid">
-      
       <section class="card config-card">
-        <h2 class="card-title" data-i18n="configTitle">⚙️ Cấu hình</h2>
+        <h2 class="card-title">
+          <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 .9-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5.9H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.5 1z"/></svg>
+          <span data-i18n="configTitle">Cấu hình</span>
+        </h2>
 
-        
         <div class="login-section" id="loginSection">
           <div class="login-status-box" id="loginStatusBox">
-            <div class="login-icon" id="loginIcon">🔓</div>
+            <div class="login-icon" id="loginIcon">
+              <svg class="sketch-icon" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0"/></svg>
+            </div>
             <div class="login-info">
               <div class="login-label" id="loginLabel">Chưa đăng nhập</div>
               <div class="login-sub" id="loginSub">Bấm nút bên dưới để đăng nhập tài khoản Microsoft</div>
             </div>
           </div>
           <div class="login-actions">
-            <button type="button" class="btn btn-login" id="btnLogin" data-i18n="btnLogin">
-              🔑 Đăng nhập Microsoft
+            <button type="button" class="btn btn-login" id="btnLogin">
+              <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11.5 11.5L20 3"/><path d="M17 6l2 2"/><path d="M15 8l2 2"/></svg>
+              <span data-i18n="btnLogin">Đăng nhập Microsoft</span>
             </button>
-            <button type="button" class="btn btn-ghost" id="btnLogout" style="display:none;" data-i18n="btnLogout">
-              🚪 Đăng xuất
+            <button type="button" class="btn btn-ghost" id="btnLogout" style="display:none;">
+              <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+              <span data-i18n="btnLogout">Đăng xuất</span>
             </button>
           </div>
         </div>
@@ -60,14 +73,18 @@
         <hr class="divider">
 
         <form id="configForm">
-          
           <div class="form-group">
-            <label data-i18n="searchModeLabel">📱 Chế độ tìm kiếm</label>
+            <label>
+              <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+              <span data-i18n="searchModeLabel">Chế độ tìm kiếm</span>
+            </label>
             <div class="mode-options">
               <label class="radio-card">
                 <input type="radio" name="mode" value="mobile" checked>
                 <div class="radio-content">
-                  <span class="icon">📱</span>
+                  <span class="icon">
+                    <svg class="sketch-icon" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>
+                  </span>
                   <span class="label" data-i18n="modeMobile">Chỉ Mobile</span>
                   <span class="desc">Edge Android UA</span>
                 </div>
@@ -75,7 +92,9 @@
               <label class="radio-card">
                 <input type="radio" name="mode" value="desktop">
                 <div class="radio-content">
-                  <span class="icon">💻</span>
+                  <span class="icon">
+                    <svg class="sketch-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>
+                  </span>
                   <span class="label" data-i18n="modeDesktop">Chỉ Desktop</span>
                   <span class="desc">Edge Windows UA</span>
                 </div>
@@ -83,7 +102,9 @@
               <label class="radio-card">
                 <input type="radio" name="mode" value="both">
                 <div class="radio-content">
-                  <span class="icon">🔄</span>
+                  <span class="icon">
+                    <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5"/><path d="M20 20v-4h-4"/></svg>
+                  </span>
                   <span class="label" data-i18n="modeBoth">Cả hai</span>
                   <span class="desc">Mobile &amp; Desktop</span>
                 </div>
@@ -91,81 +112,93 @@
             </div>
           </div>
 
-          
           <div class="form-group">
             <label class="checkbox-label-card">
               <input type="checkbox" id="autoClaimCardsInput" checked>
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text" data-i18n="optCards">🎁 Tự động làm thẻ Keep Earning / Daily Cards</span>
+              <svg class="sketch-icon" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18"/><path d="M12 8v13"/><path d="M12 8c-2.5 0-4-1.5-4-3s1.5-2 2.5-1.5C11.5 4 12 6 12 8z"/><path d="M12 8c2.5 0 4-1.5 4-3s-1.5-2-2.5-1.5C12.5 4 12 6 12 8z"/></svg>
+              <span class="checkbox-text" data-i18n="optCards">Tự động làm thẻ Keep Earning / Daily Cards</span>
             </label>
           </div>
 
-          
           <div class="form-group">
             <label class="checkbox-label-card">
               <input type="checkbox" id="headlessInput" checked>
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text" data-i18n="optHeadless">👻 Ẩn cửa sổ Chrome (chạy nền, không hiện browser)</span>
+              <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/></svg>
+              <span class="checkbox-text" data-i18n="optHeadless">Ẩn cửa sổ Chrome (chạy nền, không hiện browser)</span>
             </label>
           </div>
 
-          
           <div class="form-group">
             <label class="checkbox-label-card">
               <input type="checkbox" id="autoCooldownWaitInput" checked>
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text" data-i18n="optCooldown">⏳ Tự động chờ 15 phút khi gặp giới hạn Cooldown</span>
+              <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M6 3h12"/><path d="M6 21h12"/><path d="M7 3c0 5 5 6 5 9s-5 4-5 9"/><path d="M17 3c0 5-5 6-5 9s5 4 5 9"/></svg>
+              <span class="checkbox-text" data-i18n="optCooldown">Tự động chờ 15 phút khi gặp giới hạn Cooldown</span>
             </label>
           </div>
 
-          
           <div class="form-group">
             <label class="checkbox-label-card">
               <input type="checkbox" id="edgeBrowsingStreakInput">
               <span class="custom-checkbox"></span>
-              <span class="checkbox-text" data-i18n="optEdgeStreak">🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)</span>
+              <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 9.5h17"/><path d="M3.5 14.5h17"/><path d="M12 3a13 13 0 0 1 0 18"/><path d="M12 3a13 13 0 0 0 0 18"/></svg>
+              <span class="checkbox-text" data-i18n="optEdgeStreak">Giữ Edge duyệt web 30 phút (Edge Browsing Streak)</span>
             </label>
           </div>
 
-          
           <div class="form-row">
             <div class="form-group col">
-              <label for="searchCount" data-i18n="lblCount">🔢 Số lượt / chế độ</label>
+              <label for="searchCount">
+                <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M5 9h14"/><path d="M5 15h14"/><path d="M10 4L8 20"/><path d="M16 4l-2 16"/></svg>
+                <span data-i18n="lblCount">Số lượt / chế độ</span>
+              </label>
               <input type="number" id="searchCount" value="20" min="1" max="100">
             </div>
             <div class="form-group col">
-              <label for="minDelay" data-i18n="lblMinDelay">⏱️ Delay tối thiểu (s)</label>
+              <label for="minDelay">
+                <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 3h5"/></svg>
+                <span data-i18n="lblMinDelay">Delay tối thiểu (s)</span>
+              </label>
               <input type="number" id="minDelay" value="4" min="1" max="60">
             </div>
             <div class="form-group col">
-              <label for="maxDelay" data-i18n="lblMaxDelay">⏱️ Delay tối đa (s)</label>
+              <label for="maxDelay">
+                <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 3h5"/></svg>
+                <span data-i18n="lblMaxDelay">Delay tối đa (s)</span>
+              </label>
               <input type="number" id="maxDelay" value="8" min="2" max="120">
             </div>
           </div>
 
-          
           <div class="form-group">
             <div class="chrome-info" id="chromeInfo">
-              <span id="chromeIcon">🔍</span>
+              <span id="chromeIcon">
+                <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+              </span>
               <span id="chromePath" data-i18n="chromeSearching">Đang tìm Chrome...</span>
             </div>
           </div>
 
-          
           <div class="action-row">
             <button type="submit" class="btn btn-primary" id="btnStart">
-              <span data-i18n="btnStart">▶️ Bắt đầu tự động</span>
+              <svg class="sketch-icon" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>
+              <span data-i18n="btnStart">Bắt đầu tự động</span>
             </button>
             <button type="button" class="btn btn-danger hidden" id="btnStop">
-              <span data-i18n="btnStop">⏹️ Dừng nhiệm vụ</span>
+              <svg class="sketch-icon" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+              <span data-i18n="btnStop">Dừng nhiệm vụ</span>
             </button>
           </div>
         </form>
       </section>
 
-      
       <section class="card monitor-card">
-        <h2 class="card-title" data-i18n="monitorTitle">📊 Tiến trình &amp; Nhật ký</h2>
+        <h2 class="card-title">
+          <svg class="sketch-icon" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="6" y="12" width="3" height="6" rx="1"/><rect x="11" y="8" width="3" height="10" rx="1"/><rect x="16" y="5" width="3" height="13" rx="1"/></svg>
+          <span data-i18n="monitorTitle">Tiến trình &amp; Nhật ký</span>
+        </h2>
 
         <div class="progress-section">
           <div class="progress-info">

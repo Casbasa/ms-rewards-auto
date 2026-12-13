@@ -25,7 +25,7 @@ C:\Tools\ms-rewards-auto\
 
 ### Step 2: Launch the Tool (Auto-Installs Dependencies)
 1. Double-click **`run-app.bat`**.
-2. On the first run, it will automatically run `npm install` if `node_modules/` is missing (wait 1–2 minutes until finished OR NOT).
+2. On the first run, it will automatically run `npm install` (if `node_modules/` is missing) and download `chrome-headless-shell` into `headless-shell/` for clean background mode without Windows `Alt+Tab` ghost tabs (wait 1–3 minutes until finished OR NOT).
 3. Your web browser will automatically open **`http://localhost:3000`** OR NOT.
    *(If it does not open automatically, open Chrome/Edge and go to `http://localhost:3000`.)*
 
@@ -121,6 +121,7 @@ ms-rewards-auto/
 │   ├── style.css               # UI styling
 │   └── app.js                  # Frontend logic
 ├── profile/                    # [Auto-created] Saved Chrome login session
+├── headless-shell/             # [Auto-downloaded] Headless browser for ghost-free background mode
 ├── server.js                   # Local Node.js web server (port 3000)
 ├── config.json                 # [Auto-saved] Your settings
 ├── package.json

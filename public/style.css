@@ -55,6 +55,52 @@ body {
   margin: 0 auto;
 }
 
+.sketch-icon {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.18em;
+  flex-shrink: 0;
+  display: inline-block;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.logo-icon .sketch-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.login-icon .sketch-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.radio-content .icon .sketch-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.card-title,
+.form-group label,
+.checkbox-text,
+.btn,
+.btn-lang,
+.btn-update,
+.btn-shutdown,
+.btn-login,
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.form-group > label {
+  display: inline-flex;
+}
+
 .app-header {
   display: flex;
   justify-content: space-between;

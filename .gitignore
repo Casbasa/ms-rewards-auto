@@ -3,3 +3,4 @@ profile/
 *.zip
 config.json
 .update-version
+headless-shell/

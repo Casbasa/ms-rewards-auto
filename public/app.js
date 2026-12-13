@@ -25,7 +25,56 @@ document.addEventListener("DOMContentLoaded", function() {
   var chromePathEl = document.getElementById("chromePath");
 
   var btnLang = document.getElementById("btnLang");
+  var langCodeEl = document.getElementById("langCode");
   var btnUpdate = document.getElementById("btnUpdate");
+  var btnUpdateText = btnUpdate ? btnUpdate.querySelector("span[data-i18n]") : null;
+  var btnLoginText = btnLogin ? btnLogin.querySelector("span[data-i18n]") : null;
+
+  var SKETCH_ICONS = {
+    check: '<svg class="sketch-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>',
+    lock: '<svg class="sketch-icon" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0"/></svg>',
+    cross: '<svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6"/><path d="M15 9l-6 6"/></svg>',
+    warn: '<svg class="sketch-icon" viewBox="0 0 24 24"><path d="M12 3L2.5 20h19z"/><path d="M12 10v4"/><circle cx="12" cy="17" r="0.8"/></svg>',
+    search: '<svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>',
+    play: '<svg class="sketch-icon" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>',
+    clock: '<svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    gift: '<svg class="sketch-icon" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18"/><path d="M12 8v13"/></svg>',
+    desktop: '<svg class="sketch-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>',
+    mobile: '<svg class="sketch-icon" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg>',
+    globe: '<svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 9.5h17"/><path d="M3.5 14.5h17"/><path d="M12 3a13 13 0 0 1 0 18"/></svg>',
+    sparkle: '<svg class="sketch-icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.3L19.5 10l-5.6 1.8L12 17l-1.9-5.2L4.5 10l5.6-1.7z"/></svg>',
+    chart: '<svg class="sketch-icon" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="6" y="12" width="3" height="6" rx="1"/><rect x="11" y="8" width="3" height="10" rx="1"/><rect x="16" y="5" width="3" height="13" rx="1"/></svg>'
+  };
+
+  var LOG_EMOJI_MAP = [
+    ["✅", "check"], ["❌", "cross"], ["🛑", "cross"], ["✋", "warn"],
+    ["⚠️", "warn"], ["⚠", "warn"], ["🔍", "search"], ["🚀", "play"],
+    ["▶️", "play"], ["▶", "play"], ["⏳", "clock"], ["🎁", "gift"],
+    ["💳", "gift"], ["🎯", "sparkle"], ["✨", "sparkle"], ["🎉", "sparkle"],
+    ["🆕", "sparkle"], ["💻", "desktop"], ["📱", "mobile"], ["🌐", "globe"],
+    ["🔑", "lock"], ["📊", "chart"], ["💰", "chart"], ["⬇️", "sparkle"],
+    ["⬇", "sparkle"], ["👆", "warn"], ["🚪", "lock"], ["↳", "play"]
+  ];
+
+  function renderLogLine(div, timestamp, msg) {
+    var text = String(msg || "").trimStart();
+    var matchedIcon = null;
+    for (var i = 0; i < LOG_EMOJI_MAP.length; i++) {
+      var prefix = LOG_EMOJI_MAP[i][0];
+      if (text.indexOf(prefix) === 0) {
+        matchedIcon = SKETCH_ICONS[LOG_EMOJI_MAP[i][1]];
+        text = text.slice(prefix.length).trimStart();
+        break;
+      }
+    }
+    div.appendChild(document.createTextNode("[" + timestamp + "] "));
+    if (matchedIcon) {
+      var span = document.createElement("span");
+      span.innerHTML = matchedIcon + " ";
+      div.appendChild(span);
+    }
+    div.appendChild(document.createTextNode(text));
+  }
 
   var pollInterval = null;
   var lastLogSignature = "";
@@ -40,37 +89,37 @@ document.addEventListener("DOMContentLoaded", function() {
       statusReady: "Sẵn sàng",
       statusRunning: "Đang chạy...",
       statusStopped: "Đã dừng",
-      btnShutdown: "🛑 Tắt Tool",
-      btnUpdate: "🔄 Cập nhật",
-      btnUpdateAvailable: "🆕 Có bản mới!",
-      btnUpdating: "⏳ Đang cập nhật...",
-      configTitle: "⚙️ Cấu hình",
-      btnLogin: "🔑 Đăng nhập Microsoft",
-      btnLoginOpening: "⏳ Đang mở cửa sổ...",
-      btnLoginWaiting: "⏳ Chờ đăng nhập xong...",
-      btnLogout: "🚪 Đăng xuất",
+      btnShutdown: "Tắt Tool",
+      btnUpdate: "Cập nhật",
+      btnUpdateAvailable: "Có bản mới!",
+      btnUpdating: "Đang cập nhật...",
+      configTitle: "Cấu hình",
+      btnLogin: "Đăng nhập Microsoft",
+      btnLoginOpening: "Đang mở cửa sổ...",
+      btnLoginWaiting: "Chờ đăng nhập xong...",
+      btnLogout: "Đăng xuất",
       loggedInTitle: "Đã đăng nhập Microsoft",
       loggedInSub: "Phiên đăng nhập được lưu. Sẵn sàng chạy tự động!",
       loggedOutTitle: "Chưa đăng nhập",
       loggedOutSub: "Bấm nút bên dưới để đăng nhập tài khoản Microsoft",
-      searchModeLabel: "📱 Chế độ tìm kiếm",
+      searchModeLabel: "Chế độ tìm kiếm",
       modeMobile: "Chỉ Mobile",
       modeDesktop: "Chỉ Desktop",
       modeBoth: "Cả hai",
-      optCards: "🎁 Tự động làm thẻ Keep Earning / Daily Cards",
-      optHeadless: "👻 Ẩn cửa sổ Chrome (chạy nền, không hiện browser)",
-      optCooldown: "⏳ Tự động chờ 15 phút khi gặp giới hạn Cooldown",
-      optEdgeStreak: "🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)",
-      lblCount: "🔢 Số lượt / chế độ",
-      lblMinDelay: "⏱️ Delay tối thiểu (s)",
-      lblMaxDelay: "⏱️ Delay tối đa (s)",
+      optCards: "Tự động làm thẻ Keep Earning / Daily Cards",
+      optHeadless: "Ẩn cửa sổ Chrome (chạy nền, không hiện browser)",
+      optCooldown: "Tự động chờ 15 phút khi gặp giới hạn Cooldown",
+      optEdgeStreak: "Giữ Edge duyệt web 30 phút (Edge Browsing Streak)",
+      lblCount: "Số lượt / chế độ",
+      lblMinDelay: "Delay tối thiểu (s)",
+      lblMaxDelay: "Delay tối đa (s)",
       chromeSearching: "Đang tìm Chrome...",
       chromeFoundPrefix: "Chrome tìm thấy: ...",
       chromeNotFound: "Không tìm thấy Chrome/Edge! Hãy cài Chrome hoặc Edge.",
       chromeCheckError: "Không thể kiểm tra Chrome",
-      btnStart: "▶️ Bắt đầu tự động",
-      btnStop: "⏹️ Dừng nhiệm vụ",
-      monitorTitle: "📊 Tiến trình & Nhật ký",
+      btnStart: "Bắt đầu tự động",
+      btnStop: "Dừng nhiệm vụ",
+      monitorTitle: "Tiến trình & Nhật ký",
       progressPrefix: "Tiến độ: ",
       statSuccess: "Thành công",
       statFail: "Thất bại",
@@ -85,37 +134,37 @@ document.addEventListener("DOMContentLoaded", function() {
       statusReady: "Ready",
       statusRunning: "Running...",
       statusStopped: "Stopped",
-      btnShutdown: "🛑 Stop Tool",
-      btnUpdate: "🔄 Update",
-      btnUpdateAvailable: "🆕 Update ready!",
-      btnUpdating: "⏳ Updating...",
-      configTitle: "⚙️ Settings",
-      btnLogin: "🔑 Sign in to Microsoft",
-      btnLoginOpening: "⏳ Opening window...",
-      btnLoginWaiting: "⏳ Waiting for sign-in...",
-      btnLogout: "🚪 Sign out",
+      btnShutdown: "Stop Tool",
+      btnUpdate: "Update",
+      btnUpdateAvailable: "Update ready!",
+      btnUpdating: "Updating...",
+      configTitle: "Settings",
+      btnLogin: "Sign in to Microsoft",
+      btnLoginOpening: "Opening window...",
+      btnLoginWaiting: "Waiting for sign-in...",
+      btnLogout: "Sign out",
       loggedInTitle: "Signed in to Microsoft",
       loggedInSub: "Session saved. Ready to run automatically!",
       loggedOutTitle: "Not signed in",
       loggedOutSub: "Click below to sign in to your Microsoft account",
-      searchModeLabel: "📱 Search Mode",
+      searchModeLabel: "Search Mode",
       modeMobile: "Mobile Only",
       modeDesktop: "Desktop Only",
       modeBoth: "Both",
-      optCards: "🎁 Auto-complete Keep Earning / Daily Cards",
-      optHeadless: "👻 Hide Chrome window (background mode)",
-      optCooldown: "⏳ Auto-wait 15 min on Cooldown limit",
-      optEdgeStreak: "🌐 Keep Edge browsing for 30 min (Edge Browsing Streak)",
-      lblCount: "🔢 Searches / mode",
-      lblMinDelay: "⏱️ Min delay (s)",
-      lblMaxDelay: "⏱️ Max delay (s)",
+      optCards: "Auto-complete Keep Earning / Daily Cards",
+      optHeadless: "Hide Chrome window (background mode)",
+      optCooldown: "Auto-wait 15 min on Cooldown limit",
+      optEdgeStreak: "Keep Edge browsing for 30 min (Edge Browsing Streak)",
+      lblCount: "Searches / mode",
+      lblMinDelay: "Min delay (s)",
+      lblMaxDelay: "Max delay (s)",
       chromeSearching: "Finding Chrome...",
       chromeFoundPrefix: "Browser found: ...",
       chromeNotFound: "Chrome/Edge not found! Please install Chrome or Edge.",
       chromeCheckError: "Could not detect browser",
-      btnStart: "▶️ Start Auto",
-      btnStop: "⏹️ Stop Task",
-      monitorTitle: "📊 Progress & Logs",
+      btnStart: "Start Auto",
+      btnStop: "Stop Task",
+      monitorTitle: "Progress & Logs",
       progressPrefix: "Progress: ",
       statSuccess: "Success",
       statFail: "Failed",
@@ -134,7 +183,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
   function applyLanguage() {
     document.documentElement.lang = currentLang;
-    if (btnLang) btnLang.textContent = currentLang === "vi" ? "🌐 VI" : "🌐 EN";
+    if (langCodeEl) langCodeEl.textContent = currentLang === "vi" ? "VI" : "EN";
     document.querySelectorAll("[data-i18n]").forEach(function(el) {
       var key = el.getAttribute("data-i18n");
       if (key) el.textContent = t(key);
@@ -148,8 +197,8 @@ document.addEventListener("DOMContentLoaded", function() {
     }
     progressLabel.textContent = t("progressPrefix") + lastProgressState.completed + " / " + lastProgressState.total;
     statusText.textContent = lastProgressState.isRunning ? t("statusRunning") : t("statusReady");
-    if (btnUpdate && !btnUpdate.disabled) {
-      btnUpdate.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
+    if (btnUpdateText && !btnUpdate.disabled) {
+      btnUpdateText.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
     }
   }
 
@@ -187,7 +236,7 @@ document.addEventListener("DOMContentLoaded", function() {
         hasPendingUpdate = true;
         if (btnUpdate) {
           btnUpdate.classList.add("has-update");
-          btnUpdate.textContent = t("btnUpdateAvailable");
+          if (btnUpdateText) btnUpdateText.textContent = t("btnUpdateAvailable");
         }
         appendLog(
           currentLang === "en"
@@ -213,13 +262,13 @@ document.addEventListener("DOMContentLoaded", function() {
   if (btnUpdate) {
     btnUpdate.addEventListener("click", async function() {
       btnUpdate.disabled = true;
-      btnUpdate.textContent = t("btnUpdating");
+      if (btnUpdateText) btnUpdateText.textContent = t("btnUpdating");
       try {
         if (!hasPendingUpdate) {
           var check = await checkAppUpdate(true);
           if (!check || !check.hasUpdate) {
             btnUpdate.disabled = false;
-            btnUpdate.textContent = t("btnUpdate");
+            if (btnUpdateText) btnUpdateText.textContent = t("btnUpdate");
             return;
           }
         }
@@ -229,7 +278,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (!res.ok) {
           appendLog("❌ " + (data.error || "Update failed"), "error");
           btnUpdate.disabled = false;
-          btnUpdate.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
+          if (btnUpdateText) btnUpdateText.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
           return;
         }
         appendLog(currentLang === "en" ? "✅ Update installed! Restarting server..." : "✅ Đã cập nhật xong! Đang khởi động lại server...", "success");
@@ -239,7 +288,7 @@ document.addEventListener("DOMContentLoaded", function() {
       } catch (err) {
         appendLog("❌ " + err.message, "error");
         btnUpdate.disabled = false;
-        btnUpdate.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
+        if (btnUpdateText) btnUpdateText.textContent = hasPendingUpdate ? t("btnUpdateAvailable") : t("btnUpdate");
       }
     });
   }
@@ -281,18 +330,21 @@ document.addEventListener("DOMContentLoaded", function() {
       .then(function(data) {
         lastChromeState = { found: !!data.found, detected: data.detected || "" };
         if (data.found) {
-          chromeIcon.textContent = "✅";
+          chromeIcon.innerHTML = SKETCH_ICONS.check;
+          chromeIcon.style.color = "#4ade80";
           var shortPath = data.detected.split("\\").slice(-3).join("\\");
           chromePathEl.textContent = t("chromeFoundPrefix") + shortPath;
           chromePathEl.style.color = "#4ade80";
         } else {
-          chromeIcon.textContent = "❌";
+          chromeIcon.innerHTML = SKETCH_ICONS.cross;
+          chromeIcon.style.color = "#f87171";
           chromePathEl.textContent = t("chromeNotFound");
           chromePathEl.style.color = "#f87171";
         }
       })
       .catch(function() {
-        chromeIcon.textContent = "⚠️";
+        chromeIcon.innerHTML = SKETCH_ICONS.warn;
+        chromeIcon.style.color = "#fbbf24";
         chromePathEl.textContent = t("chromeCheckError");
       });
   }
@@ -317,14 +369,16 @@ document.addEventListener("DOMContentLoaded", function() {
   function setLoggedIn(yes) {
     isLoggedInState = !!yes;
     if (yes) {
-      loginIcon.textContent = "✅";
+      loginIcon.innerHTML = SKETCH_ICONS.check;
+      loginIcon.style.color = "#4ade80";
       loginLabel.textContent = t("loggedInTitle");
       loginSub.textContent = t("loggedInSub");
       loginLabel.style.color = "#4ade80";
       btnLogin.style.display = "none";
       btnLogout.style.display = "inline-flex";
     } else {
-      loginIcon.textContent = "🔓";
+      loginIcon.innerHTML = SKETCH_ICONS.lock;
+      loginIcon.style.color = "";
       loginLabel.textContent = t("loggedOutTitle");
       loginSub.textContent = t("loggedOutSub");
       loginLabel.style.color = "";
@@ -335,7 +389,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
   btnLogin.addEventListener("click", function() {
     btnLogin.disabled = true;
-    btnLogin.textContent = t("btnLoginOpening");
+    if (btnLoginText) btnLoginText.textContent = t("btnLoginOpening");
     appendLog(currentLang === "en" ? "🔑 Opening Microsoft sign-in window..." : "🔑 Đang mở cửa sổ đăng nhập Microsoft...", "info");
 
     fetch("/api/login", {
@@ -347,7 +401,7 @@ document.addEventListener("DOMContentLoaded", function() {
       .then(function(data) {
         appendLog("🌐 " + data.message, "info");
         appendLog(currentLang === "en" ? "👆 Sign in inside the newly opened browser window, then close it." : "👆 Hãy đăng nhập trong cửa sổ Chrome mới mở, sau đó đóng cửa sổ lại.", "warning");
-        btnLogin.textContent = t("btnLoginWaiting");
+        if (btnLoginText) btnLoginText.textContent = t("btnLoginWaiting");
 
         var loginPoll = setInterval(function() {
           fetch("/api/login-status")
@@ -361,13 +415,13 @@ document.addEventListener("DOMContentLoaded", function() {
                 setLoggedIn(true);
                 appendLog(currentLang === "en" ? "✅ Login session verified & saved!" : "✅ Đã xác nhận & lưu phiên đăng nhập thành công!", "success");
                 btnLogin.disabled = false;
-                btnLogin.textContent = t("btnLogin");
+                if (btnLoginText) btnLoginText.textContent = t("btnLogin");
               } else if (d.loginStatus === "not_logged_in") {
                 clearInterval(loginPoll);
                 setLoggedIn(false);
                 appendLog(currentLang === "en" ? "❌ Sign-in incomplete or invalid. Please try again." : "❌ Đăng nhập chưa hoàn tất hoặc chưa hợp lệ. Hãy thử lại.", "error");
                 btnLogin.disabled = false;
-                btnLogin.textContent = t("btnLogin");
+                if (btnLoginText) btnLoginText.textContent = t("btnLogin");
               }
             })
             .catch(function() {});
@@ -376,14 +430,14 @@ document.addEventListener("DOMContentLoaded", function() {
         setTimeout(function() {
           clearInterval(loginPoll);
           btnLogin.disabled = false;
-          btnLogin.textContent = t("btnLogin");
+          if (btnLoginText) btnLoginText.textContent = t("btnLogin");
           checkLoginStatus();
         }, 300000);
       })
       .catch(function(err) {
         appendLog("❌ Lỗi: " + err.message, "error");
         btnLogin.disabled = false;
-        btnLogin.textContent = t("btnLogin");
+        if (btnLoginText) btnLoginText.textContent = t("btnLogin");
       });
   });
 
@@ -465,10 +519,10 @@ document.addEventListener("DOMContentLoaded", function() {
 
   function appendLog(msg, type) {
     type = type || "info";
-    var time = new Date().toLocaleTimeString("vi-VN");
+    var time = new Date().toLocaleTimeString(currentLang === "en" ? "en-US" : "vi-VN", { hour12: false });
     var div = document.createElement("div");
     div.className = "log-line " + type;
-    div.textContent = "[" + time + "] " + msg;
+    renderLogLine(div, time, msg);
     logBox.appendChild(div);
     logBox.scrollTop = logBox.scrollHeight;
   }
@@ -529,7 +583,7 @@ document.addEventListener("DOMContentLoaded", function() {
         logs.forEach(function(item) {
           var div = document.createElement("div");
           div.className = "log-line " + item.type;
-          div.textContent = "[" + item.timestamp + "] " + item.message;
+          renderLogLine(div, item.timestamp, item.message);
           logBox.appendChild(div);
         });
         logBox.scrollTop = logBox.scrollHeight;

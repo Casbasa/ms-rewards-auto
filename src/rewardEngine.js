@@ -1,7 +1,25 @@
 const puppeteer = require("puppeteer-core");
 const path = require("path");
 const fs = require("fs");
-const { execFile } = require("child_process");
+const { execFileSync } = require("child_process");
+
+function findHeadlessShellPath() {
+  const baseDir = path.join(__dirname, "..", "headless-shell");
+  if (!fs.existsSync(baseDir)) return null;
+  const stack = [baseDir];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.isFile() && entry.name.toLowerCase() === "chrome-headless-shell.exe") {
+        return full;
+      }
+    }
+  }
+  return null;
+}
 
 function findEdgePath() {
   const localAppData = process.env.LOCALAPPDATA || "";
@@ -138,6 +156,7 @@ class TaskManager {
     };
     this.loginStatus = "unknown";
     this.activeBrowser = null;
+    this._stopTimer = null;
     this.lang = "vi";
   }
 
@@ -155,6 +174,17 @@ class TaskManager {
     return logItem;
   }
 
+  _killProfileBrowsers() {
+    if (process.platform !== "win32") return;
+    try {
+      execFileSync("powershell", [
+        "-NoProfile",
+        "-Command",
+        "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe' OR Name='msedge.exe'\" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*ms-rewards-auto*profile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+      ], { stdio: "ignore", timeout: 4000 });
+    } catch (e) {}
+  }
+
   async _forceKillBrowser(browser) {
     if (!browser) return;
     let pid = null;
@@ -164,20 +194,33 @@ class TaskManager {
     } catch (e) {}
 
     try {
+      const pages = await Promise.race([
+        browser.pages(),
+        new Promise((r) => setTimeout(() => r([]), 1000))
+      ]);
+      await Promise.all((pages || []).map((p) => p.close().catch(() => {})));
+      await new Promise((r) => setTimeout(r, 300));
+    } catch (e) {}
+
+    let closedCleanly = false;
+    try {
       await Promise.race([
-        browser.close(),
-        new Promise((r) => setTimeout(r, 2500))
+        browser.close().then(() => { closedCleanly = true; }),
+        new Promise((r) => setTimeout(r, 3000))
       ]);
     } catch (e) {}
 
-    if (pid) {
+    if (!closedCleanly && pid) {
       try {
         if (process.platform === "win32") {
-          execFile("taskkill", ["/F", "/T", "/PID", String(pid)], function() {});
+          execFileSync("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore", timeout: 3000 });
         } else {
           process.kill(pid, "SIGKILL");
         }
       } catch (e) {}
+    }
+    if (!closedCleanly) {
+      this._killProfileBrowsers();
     }
   }
 
@@ -187,6 +230,8 @@ class TaskManager {
       const b = this.activeBrowser;
       this.activeBrowser = null;
       await this._forceKillBrowser(b);
+    } else {
+      this._killProfileBrowsers();
     }
     this.isRunning = false;
   }
@@ -194,12 +239,15 @@ class TaskManager {
   async stop() {
     if (this.isRunning) {
       this.shouldStop = true;
-      this.addLog(this.msg("Đã phát lệnh dừng...", "Stop signal sent..."), "warning");
-      if (this.activeBrowser) {
-        const b = this.activeBrowser;
-        this.activeBrowser = null;
-        await this._forceKillBrowser(b);
-      }
+      this.addLog(this.msg("Đã phát lệnh dừng, đang đóng trình duyệt gọn gàng...", "Stop signal sent, closing browser cleanly..."), "warning");
+      if (this._stopTimer) clearTimeout(this._stopTimer);
+      this._stopTimer = setTimeout(() => {
+        if (this.isRunning && this.activeBrowser) {
+          const b = this.activeBrowser;
+          this.activeBrowser = null;
+          this._forceKillBrowser(b).catch(() => {});
+        }
+      }, 5000);
     }
   }
 
@@ -260,7 +308,8 @@ class TaskManager {
   async _verifyProfileLoggedIn(execPath, profileDir) {
     let checkBrowser = null;
     try {
-      checkBrowser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, "new"));
+      const shellPath = findHeadlessShellPath();
+      checkBrowser = await puppeteer.launch(buildLaunchOptions(shellPath || execPath, profileDir, shellPath ? "shell" : "new"));
       const page = await checkBrowser.newPage();
       await page.setUserAgent(DESKTOP_UA);
       const res = await this._checkRewardsAuth(page);
@@ -415,12 +464,19 @@ class TaskManager {
     if (this.isRunning) throw new Error(this.msg("Nhiệm vụ đang chạy!", "Task is already running!"));
 
     let execPath = chromePath || findChromePath();
+    let launchHeadless = headless;
     if (edgeBrowsingStreak) {
       const edgePath = findEdgePath();
       if (edgePath) {
         execPath = edgePath;
       } else {
         this.addLog(this.msg("⚠️ Không tìm thấy Microsoft Edge (msedge.exe), sẽ dùng Chrome mặc định.", "⚠️ Microsoft Edge (msedge.exe) not found, falling back to Chrome."), "warning");
+      }
+    } else if (headless) {
+      const shellPath = findHeadlessShellPath();
+      if (shellPath) {
+        execPath = shellPath;
+        launchHeadless = "shell";
       }
     }
     if (!execPath) throw new Error("Không tìm thấy Chrome/Edge. Hãy cài Chrome hoặc Edge trước.");
@@ -444,7 +500,7 @@ class TaskManager {
         "🚀 Launching browser (" + (headless ? "Headless" : "Visible") + ")..."
       ), "info");
 
-      browser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, headless));
+      browser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, launchHeadless));
       this.activeBrowser = browser;
 
       this.addLog(this.msg("🔍 Kiểm tra phiên đăng nhập Microsoft Rewards...", "🔍 Checking Microsoft Rewards session..."), "info");
@@ -532,6 +588,10 @@ class TaskManager {
       this.addLog((this.lang === "en" ? "❌ Error: " : "❌ Lỗi: ") + err.message, "error");
       console.error(err);
     } finally {
+      if (this._stopTimer) {
+        clearTimeout(this._stopTimer);
+        this._stopTimer = null;
+      }
       if (browser) {
         await this._forceKillBrowser(browser);
         this.activeBrowser = null;
