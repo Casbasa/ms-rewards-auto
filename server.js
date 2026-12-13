@@ -48,7 +48,8 @@ app.get("/api/config", function(req, res) {
 // API: Luu cau hinh
 app.post("/api/config", function(req, res) {
   const updated = saveConfig(req.body);
-  res.json({ message: "Da luu cau hinh!", config: updated });
+  if (updated && updated.lang) taskManager.lang = updated.lang;
+  res.json({ message: taskManager.lang === "en" ? "Settings saved!" : "Da luu cau hinh!", config: updated });
 });
 
 // API: Lay trang thai
@@ -67,15 +68,16 @@ app.get("/api/chrome-path", function(req, res) {
 
 // API: Mo cua so dang nhap Microsoft
 app.post("/api/login", async function(req, res) {
-  const { chromePath } = req.body;
+  const { chromePath, lang } = req.body;
+  if (lang) taskManager.lang = lang;
   if (taskManager.isRunning) {
-    return res.status(400).json({ error: "Dang co nhiem vu chay, vui long dung truoc." });
+    return res.status(400).json({ error: taskManager.lang === "en" ? "A task is already running. Stop it first." : "Dang co nhiem vu chay, vui long dung truoc." });
   }
   try {
     taskManager.openLoginWindow(chromePath || null).catch(function(err) {
       console.error("Login window error:", err);
     });
-    res.json({ message: "Da mo cua so dang nhap! Hay dang nhap roi dong cua so lai.", success: true });
+    res.json({ message: taskManager.lang === "en" ? "Login window opened! Sign in and close the window when done." : "Da mo cua so dang nhap! Hay dang nhap roi dong cua so lai.", success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -93,14 +95,16 @@ app.get("/api/login-status", function(req, res) {
 
 // API: Bat dau nhiem vu
 app.post("/api/start", async function(req, res) {
-  const { mode, count, minDelay, maxDelay, autoClaimCards, headless, autoCooldownWait, edgeBrowsingStreak } = req.body;
+  const { mode, count, minDelay, maxDelay, autoClaimCards, headless, autoCooldownWait, edgeBrowsingStreak, lang } = req.body;
 
   if (taskManager.isRunning) {
-    return res.status(400).json({ error: "Nhiem vu dang chay!" });
+    return res.status(400).json({ error: taskManager.lang === "en" ? "Task is already running!" : "Nhiem vu dang chay!" });
   }
 
   const cfg = loadConfig();
-  saveConfig({ mode, count, minDelay, maxDelay, autoClaimCards, headless, autoCooldownWait, edgeBrowsingStreak });
+  const activeLang = lang || cfg.lang || taskManager.lang || "vi";
+  taskManager.lang = activeLang;
+  saveConfig({ mode, count, minDelay, maxDelay, autoClaimCards, headless, autoCooldownWait, edgeBrowsingStreak, lang: activeLang });
 
   taskManager.startTask({
     mode: mode || cfg.mode || "both",
@@ -111,18 +115,19 @@ app.post("/api/start", async function(req, res) {
     headless: headless !== false,
     autoCooldownWait: autoCooldownWait !== false,
     edgeBrowsingStreak: edgeBrowsingStreak === true,
+    lang: activeLang,
     chromePath: findChromePath()
   }).catch(function(err) {
     console.error("Task error:", err);
   });
 
-  res.json({ message: "Da khoi tao nhiem vu!", success: true });
+  res.json({ message: activeLang === "en" ? "Task started!" : "Da khoi tao nhiem vu!", success: true });
 });
 
 // API: Dung nhiem vu
 app.post("/api/stop", function(req, res) {
   taskManager.stop();
-  res.json({ message: "Da phat lenh dung!", success: true });
+  res.json({ message: taskManager.lang === "en" ? "Stop signal sent!" : "Da phat lenh dung!", success: true });
 });
 
 // API: Xoa profile (de dang nhap lai)
@@ -133,7 +138,7 @@ app.post("/api/logout", function(req, res) {
       fs.rmSync(profileDir, { recursive: true, force: true });
     }
     taskManager.loginStatus = "not_logged_in";
-    res.json({ message: "Da xoa session dang nhap. Ban co the dang nhap lai.", success: true });
+    res.json({ message: taskManager.lang === "en" ? "Login session cleared. You can sign in again." : "Da xoa session dang nhap. Ban co the dang nhap lai.", success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

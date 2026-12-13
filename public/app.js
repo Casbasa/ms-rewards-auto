@@ -147,8 +147,20 @@ document.addEventListener("DOMContentLoaded", function() {
       currentLang = currentLang === "vi" ? "en" : "vi";
       localStorage.setItem("ms_rewards_lang", currentLang);
       applyLanguage();
+      fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lang: currentLang })
+      }).catch(function() {});
     });
   }
+
+  // Sync initial language to server
+  fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ lang: currentLang })
+  }).catch(function() {});
 
   // -----------------------------------------------
   // KHOI DONG
@@ -263,17 +275,17 @@ document.addEventListener("DOMContentLoaded", function() {
   btnLogin.addEventListener("click", function() {
     btnLogin.disabled = true;
     btnLogin.textContent = t("btnLoginOpening");
-    appendLog("🔑 Đang mở cửa sổ đăng nhập Microsoft...", "info");
+    appendLog(currentLang === "en" ? "🔑 Opening Microsoft sign-in window..." : "🔑 Đang mở cửa sổ đăng nhập Microsoft...", "info");
 
     fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({})
+      body: JSON.stringify({ lang: currentLang })
     })
       .then(function(res) { return res.json(); })
       .then(function(data) {
         appendLog("🌐 " + data.message, "info");
-        appendLog("👆 Hãy đăng nhập trong cửa sổ Chrome mới mở, sau đó đóng cửa sổ lại.", "warning");
+        appendLog(currentLang === "en" ? "👆 Sign in inside the newly opened browser window, then close it." : "👆 Hãy đăng nhập trong cửa sổ Chrome mới mở, sau đó đóng cửa sổ lại.", "warning");
         btnLogin.textContent = t("btnLoginWaiting");
 
         // Poll kiem tra xac nhan dang nhap thuc te tu server
@@ -287,13 +299,13 @@ document.addEventListener("DOMContentLoaded", function() {
               if (d.loginStatus === "logged_in") {
                 clearInterval(loginPoll);
                 setLoggedIn(true);
-                appendLog("✅ Đã xác nhận & lưu phiên đăng nhập thành công!", "success");
+                appendLog(currentLang === "en" ? "✅ Login session verified & saved!" : "✅ Đã xác nhận & lưu phiên đăng nhập thành công!", "success");
                 btnLogin.disabled = false;
                 btnLogin.textContent = t("btnLogin");
               } else if (d.loginStatus === "not_logged_in") {
                 clearInterval(loginPoll);
                 setLoggedIn(false);
-                appendLog("❌ Đăng nhập chưa hoàn tất hoặc chưa hợp lệ. Hãy thử lại.", "error");
+                appendLog(currentLang === "en" ? "❌ Sign-in incomplete or invalid. Please try again." : "❌ Đăng nhập chưa hoàn tất hoặc chưa hợp lệ. Hãy thử lại.", "error");
                 btnLogin.disabled = false;
                 btnLogin.textContent = t("btnLogin");
               }
@@ -356,7 +368,7 @@ document.addEventListener("DOMContentLoaded", function() {
       var res = await fetch("/api/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: selectedMode, count: count, minDelay: minDelay, maxDelay: maxDelay, autoClaimCards: autoClaimCards, headless: headless, autoCooldownWait: autoCooldownWait, edgeBrowsingStreak: edgeBrowsingStreak })
+        body: JSON.stringify({ mode: selectedMode, count: count, minDelay: minDelay, maxDelay: maxDelay, autoClaimCards: autoClaimCards, headless: headless, autoCooldownWait: autoCooldownWait, edgeBrowsingStreak: edgeBrowsingStreak, lang: currentLang })
       });
       var data = await res.json();
       if (res.ok) {
