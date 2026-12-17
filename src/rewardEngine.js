@@ -182,7 +182,7 @@ class TaskManager {
         "-Command",
         "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe' OR Name='msedge.exe'\" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*ms-rewards-auto*profile*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
       ], { stdio: "ignore", timeout: 4000 });
-    } catch (e) {}
+    } catch (e) { }
   }
 
   async _forceKillBrowser(browser) {
@@ -191,16 +191,16 @@ class TaskManager {
     try {
       const proc = browser.process();
       if (proc && proc.pid) pid = proc.pid;
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       const pages = await Promise.race([
         browser.pages(),
         new Promise((r) => setTimeout(() => r([]), 1000))
       ]);
-      await Promise.all((pages || []).map((p) => p.close().catch(() => {})));
+      await Promise.all((pages || []).map((p) => p.close().catch(() => { })));
       await new Promise((r) => setTimeout(r, 300));
-    } catch (e) {}
+    } catch (e) { }
 
     let closedCleanly = false;
     try {
@@ -208,7 +208,7 @@ class TaskManager {
         browser.close().then(() => { closedCleanly = true; }),
         new Promise((r) => setTimeout(r, 3000))
       ]);
-    } catch (e) {}
+    } catch (e) { }
 
     if (!closedCleanly && pid) {
       try {
@@ -217,7 +217,7 @@ class TaskManager {
         } else {
           process.kill(pid, "SIGKILL");
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (!closedCleanly) {
       this._killProfileBrowsers();
@@ -245,7 +245,7 @@ class TaskManager {
         if (this.isRunning && this.activeBrowser) {
           const b = this.activeBrowser;
           this.activeBrowser = null;
-          this._forceKillBrowser(b).catch(() => {});
+          this._forceKillBrowser(b).catch(() => { });
         }
       }, 5000);
     }
@@ -313,12 +313,12 @@ class TaskManager {
       const page = await checkBrowser.newPage();
       await page.setUserAgent(DESKTOP_UA);
       const res = await this._checkRewardsAuth(page);
-      await page.close().catch(() => {});
+      await page.close().catch(() => { });
       return res;
     } catch (e) {
       return { loggedIn: false, points: null, reason: e.message };
     } finally {
-      if (checkBrowser) await checkBrowser.close().catch(() => {});
+      if (checkBrowser) await checkBrowser.close().catch(() => { });
     }
   }
 
@@ -345,8 +345,11 @@ class TaskManager {
       const hasDashboardData =
         bodyText.includes("Available points") ||
         bodyText.includes("Điểm khả dụng") ||
+        bodyText.includes("Điểm có sẵn") ||
         bodyText.includes("Today's points") ||
         bodyText.includes("Điểm hôm nay") ||
+        bodyText.includes("Sẵn sàng nhận") ||
+        bodyText.includes("Ready to claim") ||
         !!document.querySelector("[data-testid='available-points'], .pointsValue, #balanceToolTipDiv");
 
       let points = null;
@@ -360,7 +363,7 @@ class TaskManager {
         }
       }
       if (points === null) {
-        const mText = bodyText.match(/(?:Available points|Điểm khả dụng|Today's points)[^\d]*([\d,.]+)/i);
+        const mText = bodyText.match(/(?:Available points|Điểm khả dụng|Điểm có sẵn|Today's points)[^\d]*([\d,.]+)/i);
         if (mText) {
           const parsed = parseInt(mText[1].replace(/[,.]/g, ""), 10);
           if (!isNaN(parsed)) points = parsed;
@@ -391,7 +394,7 @@ class TaskManager {
     await page.setViewport({ width: 1280, height: 800 });
     try {
       await page.goto("https://www.bing.com/?mkt=vi-VN", { waitUntil: "networkidle2", timeout: 20000 });
-    } catch (e) {}
+    } catch (e) { }
     await new Promise(r => setTimeout(r, 1500));
 
     let bingAuth = await this._readBingAuthState(page);
@@ -404,7 +407,7 @@ class TaskManager {
         });
         await new Promise(r => setTimeout(r, 2000));
         bingAuth = await this._readBingAuthState(page);
-      } catch (e) {}
+      } catch (e) { }
     }
     return bingAuth;
   }
@@ -509,7 +512,7 @@ class TaskManager {
       const auth = await this._checkRewardsAuth(checkPage);
 
       if (!auth.loggedIn) {
-        await checkPage.close().catch(() => {});
+        await checkPage.close().catch(() => { });
         await browser.close();
         this.activeBrowser = null;
         this.isRunning = false;
@@ -530,7 +533,7 @@ class TaskManager {
 
       this.addLog(this.msg("🔍 Kiểm tra phiên đăng nhập trên Bing.com...", "🔍 Checking Bing.com session..."), "info");
       const bingAuth = await this._ensureBingSignedIn(checkPage);
-      await checkPage.close().catch(() => {});
+      await checkPage.close().catch(() => { });
 
       if (!bingAuth.signedIn) {
         await browser.close();
@@ -571,7 +574,7 @@ class TaskManager {
         const endPage = await browser.newPage();
         await endPage.setUserAgent(DESKTOP_UA);
         const endAuth = await this._checkRewardsAuth(endPage);
-        await endPage.close().catch(() => {});
+        await endPage.close().catch(() => { });
         this.stats.pointsAfter = endAuth.points;
         if (this.stats.pointsBefore !== null && endAuth.points !== null) {
           this.stats.pointsEarned = endAuth.points - this.stats.pointsBefore;
@@ -606,10 +609,10 @@ class TaskManager {
     try {
       const page = await browser.newPage();
       await page.setUserAgent(DESKTOP_UA);
-      await page.goto("https://rewards.bing.com/earn", { waitUntil: "networkidle2", timeout: 30000 }).catch(function(){});
-      await new Promise(function(r) { setTimeout(r, 3500); });
+      await page.goto("https://rewards.bing.com/earn", { waitUntil: "networkidle2", timeout: 30000 }).catch(function () { });
+      await new Promise(function (r) { setTimeout(r, 3500); });
 
-      const cardLinks = await page.evaluate(function() {
+      const cardLinks = await page.evaluate(function () {
         var cards = [];
         var seen = new Set();
 
@@ -674,7 +677,7 @@ class TaskManager {
       this.stats.cardCount = cardLinks.length;
 
       if (cardLinks.length === 0) {
-        await page.close().catch(function(){});
+        await page.close().catch(function () { });
         this.addLog(this.msg("✨ Không tìm thấy thẻ chưa làm (có thể đã hoàn thành hết hôm nay).", "✨ No uncompleted cards found (all done for today)."), "success");
         return;
       }
@@ -684,16 +687,16 @@ class TaskManager {
       for (var i = 0; i < cardLinks.length; i++) {
         if (this.shouldStop) break;
         var card = cardLinks[i];
-        this.addLog(this.msg("💳 Thẻ [" + (i+1) + "/" + cardLinks.length + "]: \"", "💳 Card [" + (i+1) + "/" + cardLinks.length + "]: \"") + card.title + "\"", "info");
+        this.addLog(this.msg("💳 Thẻ [" + (i + 1) + "/" + cardLinks.length + "]: \"", "💳 Card [" + (i + 1) + "/" + cardLinks.length + "]: \"") + card.title + "\"", "info");
 
         var cardPage = null;
         try {
           if (card.domIndex >= 0) {
-            var targetPromise = browser.waitForTarget(function(t) {
+            var targetPromise = browser.waitForTarget(function (t) {
               return t.opener() === page.target();
-            }, { timeout: 6000 }).catch(function() { return null; });
+            }, { timeout: 6000 }).catch(function () { return null; });
 
-            await page.evaluate(function(idx) {
+            await page.evaluate(function (idx) {
               var anchors = document.querySelectorAll("a[href]");
               var el = anchors[idx];
               if (el) {
@@ -705,18 +708,18 @@ class TaskManager {
             var newTarget = await targetPromise;
             if (newTarget) {
               cardPage = await newTarget.page();
-              await cardPage.setUserAgent(DESKTOP_UA).catch(function(){});
-              await cardPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(function(){});
+              await cardPage.setUserAgent(DESKTOP_UA).catch(function () { });
+              await cardPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(function () { });
             }
           }
 
           if (!cardPage) {
             cardPage = await browser.newPage();
             await cardPage.setUserAgent(DESKTOP_UA);
-            await cardPage.goto(card.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(function(){});
+            await cardPage.goto(card.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(function () { });
           }
 
-          await new Promise(function(r) { setTimeout(r, 2500 + Math.random() * 1000); });
+          await new Promise(function (r) { setTimeout(r, 2500 + Math.random() * 1000); });
           var solvedMsg = "";
           if (card.isQuest || /\/earn\/quest\//i.test(cardPage.url())) {
             solvedMsg = await this._solveWebQuest(browser, cardPage);
@@ -724,23 +727,23 @@ class TaskManager {
             solvedMsg = await this._solveCardInteractions(cardPage);
           }
           this.stats.cardsCompleted++;
-          this.addLog(this.msg("✅ Đã xử lý thẻ [" + (i+1) + "]", "✅ Completed card [" + (i+1) + "]") + (solvedMsg ? " (" + solvedMsg + ")" : ""), "success");
-        } catch(err) {
-          this.addLog(this.msg("⚠️ Lỗi thẻ [" + (i+1) + "]: ", "⚠️ Card [" + (i+1) + "] error: ") + err.message.substring(0, 80), "warning");
+          this.addLog(this.msg("✅ Đã xử lý thẻ [" + (i + 1) + "]", "✅ Completed card [" + (i + 1) + "]") + (solvedMsg ? " (" + solvedMsg + ")" : ""), "success");
+        } catch (err) {
+          this.addLog(this.msg("⚠️ Lỗi thẻ [" + (i + 1) + "]: ", "⚠️ Card [" + (i + 1) + "] error: ") + err.message.substring(0, 80), "warning");
         } finally {
-          if (cardPage) await cardPage.close().catch(function(){});
+          if (cardPage) await cardPage.close().catch(function () { });
         }
 
         if (i < cardLinks.length - 1 && !this.shouldStop) {
           var delay = (Math.random() * 3 + 2) * 1000;
-          this.addLog(this.msg("⏳ Nghỉ " + (delay/1000).toFixed(1) + "s...", "⏳ Waiting " + (delay/1000).toFixed(1) + "s..."), "debug");
-          await new Promise(function(r) { setTimeout(r, delay); });
+          this.addLog(this.msg("⏳ Nghỉ " + (delay / 1000).toFixed(1) + "s...", "⏳ Waiting " + (delay / 1000).toFixed(1) + "s..."), "debug");
+          await new Promise(function (r) { setTimeout(r, delay); });
         }
       }
 
-      await page.close().catch(function(){});
+      await page.close().catch(function () { });
       this.addLog(this.msg("🎯 Thẻ: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " hoàn thành.", "🎯 Cards: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " completed."), "success");
-    } catch(err) {
+    } catch (err) {
       this.addLog(this.msg("⚠️ Lỗi phần thẻ: ", "⚠️ Cards section error: ") + err.message, "warning");
     }
   }
@@ -760,9 +763,9 @@ class TaskManager {
     var desktopCount = (mode === "both" || mode === "desktop") ? count : 0;
 
     var taskQueue = [];
-    if (mobileCount > 0) generateKeywords(mobileCount).forEach(function(kw) { taskQueue.push({ keyword: kw, mode: "mobile" }); });
-    if (desktopCount > 0) generateKeywords(desktopCount).forEach(function(kw) { taskQueue.push({ keyword: kw, mode: "desktop" }); });
-    if (mode === "both") taskQueue.sort(function() { return Math.random() - 0.5; });
+    if (mobileCount > 0) generateKeywords(mobileCount).forEach(function (kw) { taskQueue.push({ keyword: kw, mode: "mobile" }); });
+    if (desktopCount > 0) generateKeywords(desktopCount).forEach(function (kw) { taskQueue.push({ keyword: kw, mode: "desktop" }); });
+    if (mode === "both") taskQueue.sort(function () { return Math.random() - 0.5; });
 
     this.stats.total = taskQueue.length;
     this.addLog(this.msg(
@@ -783,7 +786,7 @@ class TaskManager {
         var isMobile = item.mode === "mobile";
         var modeTag = isMobile ? "📱 [MOBILE]" : "💻 [DESKTOP]";
 
-        this.addLog(modeTag + " (" + (i+1) + "/" + taskQueue.length + ") \"" + item.keyword + "\"", "info");
+        this.addLog(modeTag + " (" + (i + 1) + "/" + taskQueue.length + ") \"" + item.keyword + "\"", "info");
 
         try {
           var page;
@@ -810,12 +813,12 @@ class TaskManager {
           }
 
           var searchUrl = "https://www.bing.com/search?q=" + encodeURIComponent(item.keyword) + "&form=QBLH&mkt=vi-VN";
-          await page.goto(searchUrl, { waitUntil: "networkidle2", timeout: 12000 }).catch(function(){});
-          await page.waitForSelector("#b_results", { timeout: 4000 }).catch(function(){});
+          await page.goto(searchUrl, { waitUntil: "networkidle2", timeout: 12000 }).catch(function () { });
+          await page.waitForSelector("#b_results", { timeout: 4000 }).catch(function () { });
 
-          await new Promise(function(r) { setTimeout(r, 1000 + Math.random() * 800); });
-          await page.evaluate(function() { window.scrollBy(0, Math.random() * 300 + 100); });
-          await new Promise(function(r) { setTimeout(r, 800 + Math.random() * 600); });
+          await new Promise(function (r) { setTimeout(r, 1000 + Math.random() * 800); });
+          await page.evaluate(function () { window.scrollBy(0, Math.random() * 300 + 100); });
+          await new Promise(function (r) { setTimeout(r, 800 + Math.random() * 600); });
 
           var finalUrl = page.url();
           if (!finalUrl.includes("bing.com")) {
@@ -863,7 +866,7 @@ class TaskManager {
                   if (s < waitSeconds && s % 180 === 0) {
                     this.addLog(this.msg("⏳ Cooldown: còn " + Math.ceil(s / 60) + " phút...", "⏳ Cooldown: " + Math.ceil(s / 60) + " min remaining..."), "debug");
                   }
-                  await new Promise(function(r) { setTimeout(r, 1000); });
+                  await new Promise(function (r) { setTimeout(r, 1000); });
                 }
                 if (this.shouldStop) break;
                 noGainStreak = 0;
@@ -875,7 +878,7 @@ class TaskManager {
               }
             }
           }
-        } catch(err) {
+        } catch (err) {
           this.stats.failed++;
           this.addLog("❌ " + err.message.substring(0, 100), "error");
         } finally {
@@ -884,13 +887,13 @@ class TaskManager {
 
         if (i < taskQueue.length - 1 && !this.shouldStop) {
           var delayMs = (Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay) * 1000;
-          this.addLog(this.msg("⏳ Chờ " + (delayMs/1000) + "s...", "⏳ Waiting " + (delayMs/1000) + "s..."), "debug");
-          await new Promise(function(r) { setTimeout(r, delayMs); });
+          this.addLog(this.msg("⏳ Chờ " + (delayMs / 1000) + "s...", "⏳ Waiting " + (delayMs / 1000) + "s..."), "debug");
+          await new Promise(function (r) { setTimeout(r, delayMs); });
         }
       }
     } finally {
-      if (desktopPage) await desktopPage.close().catch(function(){});
-      if (mobilePage) await mobilePage.close().catch(function(){});
+      if (desktopPage) await desktopPage.close().catch(function () { });
+      if (mobilePage) await mobilePage.close().catch(function () { });
     }
 
     this.addLog(this.msg("📊 Kết quả: " + this.stats.successful + " OK / " + this.stats.failed + " lỗi.", "📊 Result: " + this.stats.successful + " OK / " + this.stats.failed + " failed."), "success");
@@ -1015,20 +1018,20 @@ class TaskManager {
         const newTarget = await targetPromise;
         if (newTarget) {
           subPage = await newTarget.page();
-          await subPage.setUserAgent(DESKTOP_UA).catch(() => {});
-          await subPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(() => {});
+          await subPage.setUserAgent(DESKTOP_UA).catch(() => { });
+          await subPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(() => { });
         } else {
           subPage = await browser.newPage();
           await subPage.setUserAgent(DESKTOP_UA);
-          await subPage.goto(subTask.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(() => {});
+          await subPage.goto(subTask.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(() => { });
         }
 
         await new Promise(r => setTimeout(r, 2500 + Math.random() * 1000));
-        if (subPage) await subPage.close().catch(() => {});
+        if (subPage) await subPage.close().catch(() => { });
         completedSteps++;
         this.addLog("   ↳ Quest task [" + completedSteps + "]: \"" + (subTask.text || "Task") + "\"", "info");
 
-        await questPage.reload({ waitUntil: "networkidle2", timeout: 20000 }).catch(() => {});
+        await questPage.reload({ waitUntil: "networkidle2", timeout: 20000 }).catch(() => { });
       }
     } catch (e) {
 
@@ -1055,8 +1058,8 @@ class TaskManager {
         if (this.shouldStop) break;
         if (elapsed % 90 === 0) {
           const targetUrl = browseUrls[(elapsed / 90) % browseUrls.length];
-          await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {});
-          await page.evaluate(() => window.scrollBy(0, 200 + Math.random() * 300)).catch(() => {});
+          await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => { });
+          await page.evaluate(() => window.scrollBy(0, 200 + Math.random() * 300)).catch(() => { });
         }
         if (elapsed > 0 && elapsed % 300 === 0) {
           const remainMin = Math.ceil((totalSeconds - elapsed) / 60);
@@ -1070,7 +1073,7 @@ class TaskManager {
     } catch (e) {
       this.addLog(this.msg("⚠️ Lỗi Edge Browsing Streak: ", "⚠️ Edge Browsing Streak error: ") + e.message.substring(0, 80), "warning");
     } finally {
-      if (page) await page.close().catch(() => {});
+      if (page) await page.close().catch(() => { });
     }
   }
 }
