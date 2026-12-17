@@ -1,6 +1,8 @@
 const puppeteer = require("puppeteer-core");
 const path = require("path");
 const fs = require("fs");
+const net = require("net");
+const http = require("http");
 const { execFileSync } = require("child_process");
 
 function findHeadlessShellPath() {
@@ -144,6 +146,100 @@ function buildLaunchOptions(execPath, profileDir, headless, viewport) {
   };
 }
 
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = addr && typeof addr === "object" ? addr.port : 0;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function waitForCdpReady(port, timeoutMs) {
+  const deadline = Date.now() + (timeoutMs || 15000);
+  return new Promise((resolve, reject) => {
+    function attempt() {
+      const req = http.get("http://127.0.0.1:" + port + "/json/version", { timeout: 1500 }, (res) => {
+        let body = "";
+        res.on("data", (c) => { body += c; });
+        res.on("end", () => {
+          if (res.statusCode === 200 && body.includes("webSocketDebuggerUrl")) {
+            resolve();
+          } else if (Date.now() < deadline) {
+            setTimeout(attempt, 150);
+          } else {
+            reject(new Error("CDP endpoint not ready"));
+          }
+        });
+      });
+      req.on("error", () => {
+        if (Date.now() < deadline) setTimeout(attempt, 150);
+        else reject(new Error("CDP connection timed out"));
+      });
+      req.on("timeout", () => {
+        req.destroy();
+      });
+    }
+    attempt();
+  });
+}
+
+async function launchOnHiddenDesktop(execPath, profileDir, viewport) {
+  const helperScript = path.join(__dirname, "launchHiddenDesktop.ps1");
+  if (process.platform !== "win32" || !fs.existsSync(helperScript)) {
+    throw new Error("Hidden desktop launcher unavailable");
+  }
+  const port = await getFreePort();
+  const args = [
+    "--remote-debugging-port=" + port,
+    "--remote-debugging-address=127.0.0.1",
+    "--user-data-dir=" + profileDir,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-gpu",
+    "--disable-blink-features=AutomationControlled",
+    "--disable-infobars",
+    "--window-size=1280,800",
+    "about:blank"
+  ];
+  const out = execFileSync("powershell", [
+    "-NoProfile",
+    "-ExecutionPolicy", "Bypass",
+    "-File", helperScript
+  ], {
+    encoding: "utf8",
+    timeout: 10000,
+    env: Object.assign({}, process.env, {
+      HIDDEN_EXE: execPath,
+      HIDDEN_ARGS_JSON: JSON.stringify(args)
+    })
+  }).trim();
+
+  const pid = parseInt(out.split(/\r?\n/).pop(), 10);
+  if (!Number.isFinite(pid) || pid <= 0) {
+    throw new Error("Invalid hidden desktop PID: " + out);
+  }
+
+  try {
+    await waitForCdpReady(port, 15000);
+    const browser = await puppeteer.connect({
+      browserURL: "http://127.0.0.1:" + port,
+      defaultViewport: viewport !== undefined ? viewport : { width: 1280, height: 800 }
+    });
+    browser._hiddenDesktopPid = pid;
+    return browser;
+  } catch (err) {
+    try {
+      execFileSync("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore", timeout: 3000 });
+    } catch (e) { }
+    throw err;
+  }
+}
+
 class TaskManager {
   constructor() {
     this.isRunning = false;
@@ -190,7 +286,7 @@ class TaskManager {
 
   async _forceKillBrowser(browser) {
     if (!browser) return;
-    let pid = null;
+    let pid = browser._hiddenDesktopPid || null;
     try {
       const proc = browser.process();
       if (proc && proc.pid) pid = proc.pid;
@@ -324,7 +420,17 @@ class TaskManager {
     let checkBrowser = null;
     try {
       const shellPath = findHeadlessShellPath();
-      checkBrowser = await puppeteer.launch(buildLaunchOptions(shellPath || execPath, profileDir, shellPath ? "shell" : "new"));
+      if (shellPath) {
+        checkBrowser = await puppeteer.launch(buildLaunchOptions(shellPath, profileDir, "shell"));
+      } else if (process.platform === "win32") {
+        try {
+          checkBrowser = await launchOnHiddenDesktop(execPath, profileDir);
+        } catch (e) {
+          checkBrowser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, "new"));
+        }
+      } else {
+        checkBrowser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, "new"));
+      }
       const page = await checkBrowser.newPage();
       await page.setUserAgent(DESKTOP_UA);
       const res = await this._checkRewardsAuth(page);
@@ -523,7 +629,19 @@ class TaskManager {
         "🚀 Launching browser (" + (headless ? "Headless" : "Visible") + ")..."
       ), "info");
 
-      browser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, launchHeadless));
+      if (headless && launchHeadless !== "shell" && process.platform === "win32") {
+        try {
+          browser = await launchOnHiddenDesktop(execPath, profileDir);
+        } catch (hdErr) {
+          this.addLog(this.msg(
+            "⚠️ Không thể khởi chạy trên Hidden Desktop (" + hdErr.message + "), chuyển sang chế độ ẩn mặc định.",
+            "⚠️ Hidden Desktop launch failed (" + hdErr.message + "), falling back to default headless mode."
+          ), "warning");
+          browser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, launchHeadless));
+        }
+      } else {
+        browser = await puppeteer.launch(buildLaunchOptions(execPath, profileDir, launchHeadless));
+      }
       this.activeBrowser = browser;
 
       this.addLog(this.msg("🔍 Kiểm tra phiên đăng nhập Microsoft Rewards...", "🔍 Checking Microsoft Rewards session..."), "info");
