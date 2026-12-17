@@ -33,7 +33,7 @@ if not exist "node_modules\" (
 
 if not exist "headless-shell\" (
   echo [INFO] Lan dau chay: Dang tai chrome-headless-shell de chay an sach se...
-  call "%~dp0node_modules\.bin\browsers.cmd" install chrome-headless-shell --path "%~dp0headless-shell"
+  call "%~dp0node_modules\.bin\browsers.cmd" install chrome-headless-shell@127.0.6533.88 --path "%~dp0headless-shell"
 )
 
 :: Chay Server (Server se tu dong mo trinh duyet khi san sang)

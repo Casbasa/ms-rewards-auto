@@ -59,6 +59,11 @@ Pick any of these options:
 
 When you open `http://localhost:3000`, you will see two panels:
 
+- **Top Bar Controls:**
+  - **`🔄 Cập nhật` (Update):** Checks GitHub for newer releases and installs updates automatically (for ZIP installs). If running inside a `.git` development folder, it prompts you to pull via Git/GitHub Desktop (`GIT_DEV_REPO`).
+  - **`🌐 VI / EN`:** Switches the UI and log language between Vietnamese and English.
+  - **`🛑 Tắt Tool` (Stop Tool):** Cleanly stops running browsers and shuts down the local server.
+
 ### Left Panel — Settings (`Cấu hình`)
 - **Account Status:** Shows whether your Microsoft session is saved OR NOT. Use **`🚪 Đăng xuất`** (Sign out) if you ever want to switch accounts or refresh an expired login.
 - **Search Mode (`Chế độ tìm kiếm`):**
@@ -69,7 +74,7 @@ When you open `http://localhost:3000`, you will see two panels:
   - **`🎁 Tự động làm thẻ Keep Earning / Daily Cards`:** Automatically visits `rewards.bing.com/earn`, clicks uncompleted `+5` to `+100` cards (excluding tile puzzles), completes Web Quest sub-tasks (`/earn/quest/...`), and answers Daily Polls / Quizzes OR NOT.
   - **`👻 Ẩn cửa sổ Chrome`:** Runs Chrome invisibly in the background so it does not interrupt your work OR NOT. Uncheck this if you want to watch what the browser is doing.
   - **`⏳ Tự động chờ 15 phút khi gặp giới hạn Cooldown`:** If 5 searches in a row earn 0 points (Microsoft's 15-minute cooldown), the tool automatically pauses for 15 minutes and then resumes. If points still do not increase afterward, it assumes you hit today's limit and stops early.
-  - **`🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)`:** Uses Microsoft Edge (`msedge.exe`) and keeps a lightweight browsing session open for 30 minutes after searching to help trigger the Edge Browsing Streak.
+  - **`🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)`:** Uses Microsoft Edge (`msedge.exe`) and keeps a lightweight browsing session open for 30 minutes after searching to help trigger the Edge Browsing Streak. *(Note: On Windows 11, combining this with `👻 Ẩn cửa sổ Chrome` launches `msedge.exe --headless=new`, which can leave Alt+Tab ghost tabs; uncheck `👻 Ẩn cửa sổ Chrome` if you want Edge visible without ghost tabs.)*
 - **Speed & Count:**
   - **Số lượt / chế độ:** Number of searches per mode (for example, `20` or `30` OR NOT).
   - **Delay tối thiểu / tối đa (s):** Random wait time in seconds between searches (e.g., `4` to `8` seconds).
@@ -115,7 +120,8 @@ When you open `http://localhost:3000`, you will see two panels:
 ```text
 ms-rewards-auto/
 ├── src/
-│   └── rewardEngine.js         # Puppeteer automation engine
+│   ├── rewardEngine.js         # Puppeteer automation engine
+│   └── autoUpdater.js          # GitHub update checker & installer
 ├── public/
 │   ├── index.html              # Web UI
 │   ├── style.css               # UI styling

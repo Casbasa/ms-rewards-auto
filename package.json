@@ -4,7 +4,8 @@
   "description": "Microsoft Rewards Automated Search Tool - Puppeteer Edition",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node -c server.js && node -c src/rewardEngine.js && node -c src/autoUpdater.js && node -c public/app.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

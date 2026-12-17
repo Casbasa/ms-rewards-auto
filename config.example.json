@@ -1,0 +1,11 @@
+{
+  "mode": "both",
+  "count": 20,
+  "minDelay": 4,
+  "maxDelay": 8,
+  "autoClaimCards": true,
+  "headless": true,
+  "autoCooldownWait": true,
+  "edgeBrowsingStreak": false,
+  "lang": "vi"
+}

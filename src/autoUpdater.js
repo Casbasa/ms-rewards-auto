@@ -2,7 +2,7 @@ const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { execFileSync, exec } = require("child_process");
+const { execFileSync, execFile } = require("child_process");
 
 const REPO_OWNER = "Casbasa";
 const REPO_NAME = "ms-rewards-auto";
@@ -91,13 +91,10 @@ async function checkForUpdate(rootDir) {
   let localSha = "";
   if (fs.existsSync(versionFile)) {
     localSha = fs.readFileSync(versionFile, "utf8").trim();
-  } else if (!isGitRepo) {
-    fs.writeFileSync(versionFile, remoteSha, "utf8");
-    localSha = remoteSha;
   }
 
   return {
-    hasUpdate: !isGitRepo && Boolean(localSha) && localSha !== remoteSha,
+    hasUpdate: !isGitRepo && (!localSha || localSha !== remoteSha),
     isGitRepo,
     localSha,
     remoteSha,
@@ -116,7 +113,8 @@ async function applyUpdate(rootDir) {
   const extractDir = path.join(tmpBase, "extracted");
 
   try {
-    const zipUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/archive/refs/heads/${BRANCH}.zip`;
+    if (!check.remoteSha) throw new Error("Unable to resolve target commit SHA");
+    const zipUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/archive/${check.remoteSha}.zip`;
     await downloadFile(zipUrl, zipPath);
 
     execFileSync("powershell", [
@@ -134,12 +132,13 @@ async function applyUpdate(rootDir) {
     const oldPkg = fs.existsSync(oldPkgPath) ? fs.readFileSync(oldPkgPath, "utf8") : "";
     const newPkg = fs.existsSync(newPkgPath) ? fs.readFileSync(newPkgPath, "utf8") : "";
 
-    const skip = new Set(["profile", "node_modules", "config.json", ".git", ".update-version"]);
+    const skip = new Set(["profile", "node_modules", "headless-shell", "config.json", ".git", ".update-version"]);
     copyDirFiltered(sourceRoot, rootDir, skip);
 
     if (oldPkg !== newPkg) {
       await new Promise((resolve, reject) => {
-        exec("npm install", { cwd: rootDir }, (err) => {
+        const npmBin = process.platform === "win32" ? "npm.cmd" : "npm";
+        execFile(npmBin, ["install", "--ignore-scripts"], { cwd: rootDir, timeout: 120000 }, (err) => {
           if (err) reject(err);
           else resolve();
         });

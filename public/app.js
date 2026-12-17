@@ -215,12 +215,6 @@ document.addEventListener("DOMContentLoaded", function() {
     });
   }
 
-  fetch("/api/config", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ lang: currentLang })
-  }).catch(function() {});
-
   applyLanguage();
   loadConfig();
   checkChromeAvailable();
@@ -232,6 +226,9 @@ document.addEventListener("DOMContentLoaded", function() {
     try {
       var res = await fetch("/api/update/check");
       var data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || ("HTTP " + res.status));
+      }
       if (data.hasUpdate) {
         hasPendingUpdate = true;
         if (btnUpdate) {
@@ -301,8 +298,13 @@ document.addEventListener("DOMContentLoaded", function() {
         if (cfg.minDelay) minDelayInput.value = cfg.minDelay;
         if (cfg.maxDelay) maxDelayInput.value = cfg.maxDelay;
         if (cfg.mode) {
-          var radio = document.querySelector("input[name=mode][value=" + cfg.mode + "]");
+          var safeMode = window.CSS && CSS.escape ? CSS.escape(String(cfg.mode)) : String(cfg.mode).replace(/[^a-zA-Z0-9_-]/g, "");
+          var radio = document.querySelector("input[name=mode][value=\"" + safeMode + "\"]");
           if (radio) radio.checked = true;
+        }
+        if (cfg.lang && (cfg.lang === "vi" || cfg.lang === "en") && !localStorage.getItem("ms_rewards_lang")) {
+          currentLang = cfg.lang;
+          applyLanguage();
         }
         if (typeof cfg.autoClaimCards === "boolean") {
           var cb = document.getElementById("autoClaimCardsInput");
@@ -397,7 +399,12 @@ document.addEventListener("DOMContentLoaded", function() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ lang: currentLang })
     })
-      .then(function(res) { return res.json(); })
+      .then(function(res) {
+        return res.json().then(function(data) {
+          if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+          return data;
+        });
+      })
       .then(function(data) {
         appendLog("🌐 " + data.message, "info");
         appendLog(currentLang === "en" ? "👆 Sign in inside the newly opened browser window, then close it." : "👆 Hãy đăng nhập trong cửa sổ Chrome mới mở, sau đó đóng cửa sổ lại.", "warning");
@@ -444,12 +451,19 @@ document.addEventListener("DOMContentLoaded", function() {
   btnLogout.addEventListener("click", function() {
     if (!confirm(t("confirmLogout"))) return;
     fetch("/api/logout", { method: "POST" })
-      .then(function(res) { return res.json(); })
+      .then(function(res) {
+        return res.json().then(function(data) {
+          if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+          return data;
+        });
+      })
       .then(function(data) {
         setLoggedIn(false);
         appendLog("🚪 " + data.message, "warning");
       })
-      .catch(function() {});
+      .catch(function(err) {
+        appendLog("❌ " + err.message, "error");
+      });
   });
 
   btnClearLog.addEventListener("click", function() {
@@ -463,6 +477,10 @@ document.addEventListener("DOMContentLoaded", function() {
     var count = parseInt(searchCountInput.value, 10) || 20;
     var minDelay = parseInt(minDelayInput.value, 10) || 4;
     var maxDelay = parseInt(maxDelayInput.value, 10) || 8;
+    if (minDelay > maxDelay) {
+      appendLog(currentLang === "en" ? "⚠️ Min delay cannot be greater than max delay." : "⚠️ Delay tối thiểu không được lớn hơn delay tối đa.", "error");
+      return;
+    }
     var autoClaimCards = document.getElementById("autoClaimCardsInput").checked;
     var headless = document.getElementById("headlessInput").checked;
     var autoCooldownWait = document.getElementById("autoCooldownWaitInput") ? document.getElementById("autoCooldownWaitInput").checked : true;

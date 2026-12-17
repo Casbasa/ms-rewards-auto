@@ -30,7 +30,7 @@
           <svg class="sketch-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 9.5h17"/><path d="M3.5 14.5h17"/><path d="M12 3a13 13 0 0 1 0 18"/><path d="M12 3a13 13 0 0 0 0 18"/></svg>
           <span id="langCode">VI</span>
         </button>
-        <div class="status-badge" id="statusBadge">
+        <div class="status-badge" id="statusBadge" role="status" aria-live="polite">
           <span class="dot"></span>
           <span id="statusText" data-i18n="statusReady">Sẵn sàng</span>
         </div>
@@ -229,7 +229,7 @@
             <span class="term-title">Console Terminal Log</span>
             <button class="btn-clear" id="btnClearLog" data-i18n="btnClear">Xóa log</button>
           </div>
-          <div class="terminal-body" id="logBox">
+          <div class="terminal-body" id="logBox" role="log" aria-live="polite" aria-relevant="additions">
             <div class="log-line system" data-i18n="logInit">Sẵn sàng. Hãy đăng nhập Microsoft rồi bấm "Bắt đầu".</div>
           </div>
         </div>
