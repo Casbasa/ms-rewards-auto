@@ -342,18 +342,25 @@ class TaskManager {
 
     const info = await page.evaluate(() => {
       const bodyText = (document.body && document.body.innerText) || "";
-      const hasDashboardData =
+      const hasOldDashboardData =
         bodyText.includes("Available points") ||
         bodyText.includes("Điểm khả dụng") ||
         bodyText.includes("Today's points") ||
         bodyText.includes("Điểm hôm nay") ||
         !!document.querySelector("[data-testid='available-points'], .pointsValue, #balanceToolTipDiv");
 
+      const hasNewDashboardData =
+        (bodyText.includes("Kiếm") && bodyText.includes("Đổi thưởng")) ||
+        (bodyText.includes("Earn") && bodyText.includes("Redeem")) ||
+        /Thành viên (?:Vàng|Bạc|Đồng)|(?:Gold|Silver|Bronze) member|Giới thiệu và nhận thưởng|Refer and earn/i.test(bodyText);
+
+      const hasDashboardData = hasOldDashboardData || hasNewDashboardData;
+
       let points = null;
       const scripts = document.querySelectorAll("script");
       for (const s of scripts) {
         const txt = s.textContent || "";
-        const m = txt.match(/"availablePoints"\s*:\s*(\d+)/);
+        const m = txt.match(/"availablePoints"\s*:\s*(\d+)/) || txt.match(/"balance"\s*:\s*(\d+)/);
         if (m) {
           points = parseInt(m[1], 10);
           break;
@@ -364,6 +371,21 @@ class TaskManager {
         if (mText) {
           const parsed = parseInt(mText[1].replace(/[,.]/g, ""), 10);
           if (!isNaN(parsed)) points = parsed;
+        }
+      }
+      if (points === null) {
+        const candidates = document.querySelectorAll(
+          "[data-testid*='points' i], [aria-label*='points' i], [aria-label*='điểm' i], header a, header button, nav a, nav button"
+        );
+        for (const el of candidates) {
+          const t = (el.innerText || "").trim();
+          if (/^\d{1,3}(?:[.,]\d{3})*$/.test(t) || /^\d+$/.test(t)) {
+            const parsed = parseInt(t.replace(/[,.]/g, ""), 10);
+            if (!isNaN(parsed)) {
+              points = parsed;
+              break;
+            }
+          }
         }
       }
 
