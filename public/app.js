@@ -110,6 +110,7 @@ document.addEventListener("DOMContentLoaded", function() {
       optHeadless: "Ẩn cửa sổ Chrome (chạy nền, không hiện browser)",
       optCooldown: "Tự động chờ 15 phút khi gặp giới hạn Cooldown",
       optEdgeStreak: "Giữ Edge duyệt web 30 phút (Edge Browsing Streak)",
+      optAutoStart: "Tự động chạy ngầm khi mở máy Windows (1 lần/ngày, tự tắt sau khi xong)",
       lblCount: "Số lượt / chế độ",
       lblMinDelay: "Delay tối thiểu (s)",
       lblMaxDelay: "Delay tối đa (s)",
@@ -155,6 +156,7 @@ document.addEventListener("DOMContentLoaded", function() {
       optHeadless: "Hide Chrome window (background mode)",
       optCooldown: "Auto-wait 15 min on Cooldown limit",
       optEdgeStreak: "Keep Edge browsing for 30 min (Edge Browsing Streak)",
+      optAutoStart: "Auto-run in background on Windows startup (once/day, auto-exit when done)",
       lblCount: "Searches / mode",
       lblMinDelay: "Min delay (s)",
       lblMaxDelay: "Max delay (s)",
@@ -217,6 +219,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
   applyLanguage();
   loadConfig();
+  loadAutoStartStatus();
   checkChromeAvailable();
   checkLoginStatus();
   startPollingStatus();
@@ -322,8 +325,58 @@ document.addEventListener("DOMContentLoaded", function() {
           var eb = document.getElementById("edgeBrowsingStreakInput");
           if (eb) eb.checked = cfg.edgeBrowsingStreak;
         }
+        if (typeof cfg.autoStartOnBoot === "boolean") {
+          var asb = document.getElementById("autoStartOnBootInput");
+          if (asb) asb.checked = cfg.autoStartOnBoot;
+        }
       })
       .catch(function() {});
+  }
+
+  function loadAutoStartStatus() {
+    var autoStartGroup = document.getElementById("autoStartGroup");
+    var autoStartInput = document.getElementById("autoStartOnBootInput");
+    if (!autoStartInput) return;
+
+    fetch("/api/autostart")
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data && data.supported === false) {
+          if (autoStartGroup) autoStartGroup.style.display = "none";
+          return;
+        }
+        autoStartInput.checked = Boolean(data && data.enabled);
+      })
+      .catch(function() {});
+  }
+
+  var autoStartOnBootInput = document.getElementById("autoStartOnBootInput");
+  if (autoStartOnBootInput) {
+    autoStartOnBootInput.addEventListener("change", async function() {
+      var desired = autoStartOnBootInput.checked;
+      autoStartOnBootInput.disabled = true;
+      try {
+        var res = await fetch("/api/autostart", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: desired })
+        });
+        var data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error((data && data.error) || ("HTTP " + res.status));
+        }
+        autoStartOnBootInput.checked = Boolean(data.enabled);
+        appendLog((data.enabled ? "✅ " : "ℹ️ ") + (data.message || ""), data.enabled ? "success" : "info");
+      } catch (err) {
+        autoStartOnBootInput.checked = !desired;
+        appendLog(
+          (currentLang === "en" ? "❌ Failed to update Windows startup setting: " : "❌ Không thể cập nhật tự động chạy khi mở máy: ") + err.message,
+          "error"
+        );
+      } finally {
+        autoStartOnBootInput.disabled = false;
+      }
+    });
   }
 
   function checkChromeAvailable() {

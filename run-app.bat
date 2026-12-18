@@ -7,7 +7,6 @@ echo ====================================================
 
 cd /d "%~dp0"
 
-:: Kiem tra Node.js da cai dat chua
 where node >nul 2>nul
 if %errorlevel% neq 0 (
   color 0C
@@ -18,7 +17,6 @@ if %errorlevel% neq 0 (
   exit /b
 )
 
-:: Tu dong cai thu vien neu chua co node_modules
 if not exist "node_modules\" (
   echo [INFO] Lan dau chay: Dang tu dong cai dat thu vien ^(npm install^)...
   call npm install
@@ -36,7 +34,5 @@ if not exist "headless-shell\" (
   call "%~dp0node_modules\.bin\browsers.cmd" install chrome-headless-shell@127.0.6533.88 --path "%~dp0headless-shell"
 )
 
-:: Chay Server (Server se tu dong mo trinh duyet khi san sang)
 node server.js
 pause
-

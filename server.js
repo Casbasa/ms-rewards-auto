@@ -1,8 +1,10 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
+const https = require("https");
 const { taskManager, findChromePath } = require("./src/rewardEngine");
 const { checkForUpdate, applyUpdate } = require("./src/autoUpdater");
+const { getAutoStartStatus, setAutoStart } = require("./src/autoStart");
 const { execFile, spawn } = require("child_process");
 
 const app = express();
@@ -20,6 +22,8 @@ const DEFAULT_CONFIG = {
   headless: true,
   autoCooldownWait: true,
   edgeBrowsingStreak: false,
+  autoStartOnBoot: false,
+  lastAutoStartDate: "",
   lang: "vi"
 };
 
@@ -47,6 +51,8 @@ function sanitizeConfig(raw) {
     headless: typeof src.headless === "boolean" ? src.headless : DEFAULT_CONFIG.headless,
     autoCooldownWait: typeof src.autoCooldownWait === "boolean" ? src.autoCooldownWait : DEFAULT_CONFIG.autoCooldownWait,
     edgeBrowsingStreak: typeof src.edgeBrowsingStreak === "boolean" ? src.edgeBrowsingStreak : DEFAULT_CONFIG.edgeBrowsingStreak,
+    autoStartOnBoot: typeof src.autoStartOnBoot === "boolean" ? src.autoStartOnBoot : DEFAULT_CONFIG.autoStartOnBoot,
+    lastAutoStartDate: typeof src.lastAutoStartDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(src.lastAutoStartDate) ? src.lastAutoStartDate : "",
     lang
   };
 }
@@ -119,8 +125,97 @@ app.post("/api/config", function(req, res) {
   res.json({ message: taskManager.lang === "en" ? "Settings saved!" : "Da luu cau hinh!", config: updated });
 });
 
+let lastUiPingAt = 0;
+
+function isUiActive() {
+  return Date.now() - lastUiPingAt < 10000;
+}
+
+function getTodayLocalDateStr() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return y + "-" + m + "-" + d;
+}
+
+function sleepMs(ms) {
+  return new Promise(function(resolve) { setTimeout(resolve, ms); });
+}
+
+function checkInternetOnce(timeoutMs) {
+  return new Promise(function(resolve) {
+    let settled = false;
+    function done(ok) {
+      if (!settled) {
+        settled = true;
+        resolve(ok);
+      }
+    }
+    try {
+      const req = https.request(
+        "https://rewards.bing.com",
+        { method: "HEAD", timeout: timeoutMs || 5000 },
+        function(res) {
+          res.resume();
+          done(true);
+        }
+      );
+      req.on("timeout", function() {
+        req.destroy();
+        done(false);
+      });
+      req.on("error", function() {
+        done(false);
+      });
+      req.end();
+    } catch (e) {
+      done(false);
+    }
+  });
+}
+
+async function waitForInternet(maxAttempts, intervalMs) {
+  for (let i = 0; i < maxAttempts; i++) {
+    if (await checkInternetOnce(5000)) return true;
+    if (i < maxAttempts - 1) await sleepMs(intervalMs);
+  }
+  return false;
+}
+
 app.get("/api/status", function(req, res) {
+  lastUiPingAt = Date.now();
   res.json(taskManager.getStatus());
+});
+
+app.get("/api/autostart", async function(req, res) {
+  try {
+    const status = await getAutoStartStatus(__dirname);
+    const cfg = loadConfig();
+    if (status.supported && cfg.autoStartOnBoot !== status.enabled) {
+      saveConfig({ autoStartOnBoot: status.enabled });
+    }
+    res.json(Object.assign({}, status, { lastAutoStartDate: cfg.lastAutoStartDate || "" }));
+  } catch (err) {
+    res.status(500).json({ error: err.message, supported: process.platform === "win32", enabled: false });
+  }
+});
+
+app.post("/api/autostart", async function(req, res) {
+  const body = req.body || {};
+  const enabled = Boolean(body.enabled);
+  try {
+    const status = await setAutoStart(enabled, __dirname);
+    saveConfig({ autoStartOnBoot: status.enabled });
+    res.json(Object.assign({
+      success: true,
+      message: status.enabled
+        ? taskManager.msg("Đã bật tự động chạy khi mở máy Windows!", "Enabled auto-run on Windows startup!")
+        : taskManager.msg("Đã tắt tự động chạy khi mở máy Windows.", "Disabled auto-run on Windows startup.")
+    }, status));
+  } catch (err) {
+    res.status(500).json({ error: err.message, success: false });
+  }
 });
 
 app.get("/api/chrome-path", function(req, res) {
@@ -157,6 +252,7 @@ app.get("/api/login-status", function(req, res) {
 });
 
 app.post("/api/start", async function(req, res) {
+  lastUiPingAt = Date.now();
   const body = req.body || {};
   const rawMin = parseInt(body.minDelay, 10);
   const rawMax = parseInt(body.maxDelay, 10);
@@ -288,6 +384,150 @@ process.on("unhandledRejection", function(reason) {
   console.error("[UNHANDLED REJECTION]", reason);
 });
 
+async function shutdownServerGracefully(reason) {
+  console.log("[AUTO-START] Shutting down server (" + reason + ")...");
+  try {
+    await taskManager.cleanUp();
+  } catch (e) {}
+  try {
+    await new Promise(function(resolve) {
+      server.close(function() { resolve(); });
+      setTimeout(resolve, 1500);
+    });
+  } catch (e) {}
+  process.exit(0);
+}
+
+async function runStartupAutomationIfNeeded() {
+  if (process.env.AUTO_START_LAUNCH !== "true") return;
+
+  const cfg = loadConfig();
+  taskManager.lang = cfg.lang || "vi";
+
+  if (!cfg.autoStartOnBoot) {
+    await sleepMs(3000);
+    if (!isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+      await shutdownServerGracefully("autoStartOnBoot disabled");
+    }
+    return;
+  }
+
+  const today = getTodayLocalDateStr();
+  if (cfg.lastAutoStartDate === today) {
+    taskManager.addLog(
+      taskManager.msg(
+        "ℹ️ Hôm nay (" + today + ") đã hoàn thành nhiệm vụ tự động khi mở máy. Bỏ qua chạy lặp.",
+        "ℹ️ Startup auto-run already completed today (" + today + "). Skipping duplicate run."
+      ),
+      "info"
+    );
+    await sleepMs(3000);
+    if (!isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+      await shutdownServerGracefully("already completed today");
+    }
+    return;
+  }
+
+  const profileDir = path.join(__dirname, "profile");
+  const hasProfile = fs.existsSync(profileDir) && fs.readdirSync(profileDir).length > 0;
+  if (!hasProfile) {
+    taskManager.addLog(
+      taskManager.msg(
+        "⚠️ Chưa có phiên đăng nhập Microsoft Rewards. Bỏ qua tự động chạy khi mở máy.",
+        "⚠️ No Microsoft Rewards login profile found. Skipping startup auto-run."
+      ),
+      "warning"
+    );
+    await sleepMs(3000);
+    if (!isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+      await shutdownServerGracefully("not logged in");
+    }
+    return;
+  }
+
+  const rawInitialDelay = parseInt(process.env.AUTO_START_DELAY_MS, 10);
+  const initialDelayMs = Number.isFinite(rawInitialDelay) && rawInitialDelay >= 0 ? rawInitialDelay : 20000;
+  const rawNetInterval = parseInt(process.env.AUTO_START_NET_INTERVAL_MS, 10);
+  const netIntervalMs = Number.isFinite(rawNetInterval) && rawNetInterval >= 500 ? rawNetInterval : 10000;
+
+  taskManager.addLog(
+    taskManager.msg(
+      "⏳ Khởi động cùng Windows: đang chờ kết nối mạng ổn định trước khi tự động chạy...",
+      "⏳ Windows startup launch: waiting for network connection before auto-running..."
+    ),
+    "info"
+  );
+
+  if (initialDelayMs > 0) {
+    await sleepMs(initialDelayMs);
+  }
+
+  const online = await waitForInternet(12, netIntervalMs);
+  if (!online) {
+    taskManager.addLog(
+      taskManager.msg(
+        "⚠️ Không có kết nối mạng sau 2 phút. Hủy tự động chạy khi mở máy.",
+        "⚠️ No internet connection after 2 minutes. Aborting startup auto-run."
+      ),
+      "warning"
+    );
+    await sleepMs(3000);
+    if (!isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+      await shutdownServerGracefully("offline");
+    }
+    return;
+  }
+
+  if (taskManager.isRunning || taskManager.isBusy) {
+    return;
+  }
+
+  const latestCfg = loadConfig();
+  taskManager.lang = latestCfg.lang || "vi";
+  taskManager.addLog(
+    taskManager.msg(
+      "🚀 Bắt đầu nhiệm vụ tự động khi mở máy Windows...",
+      "🚀 Starting automatic task on Windows startup..."
+    ),
+    "success"
+  );
+
+  try {
+    await taskManager.startTask({
+      mode: latestCfg.mode,
+      count: latestCfg.count,
+      minDelay: latestCfg.minDelay,
+      maxDelay: latestCfg.maxDelay,
+      autoClaimCards: latestCfg.autoClaimCards,
+      headless: latestCfg.headless,
+      autoCooldownWait: latestCfg.autoCooldownWait,
+      edgeBrowsingStreak: latestCfg.edgeBrowsingStreak,
+      lang: latestCfg.lang,
+      chromePath: findChromePath()
+    });
+  } catch (err) {
+    console.error("[AUTO-START] Task error:", err);
+  }
+
+  if (!taskManager.shouldStop && taskManager.loginStatus === "logged_in") {
+    saveConfig({ lastAutoStartDate: today });
+  }
+
+  const shutdownWaitMs = isUiActive() ? 10000 : 2000;
+  taskManager.addLog(
+    taskManager.msg(
+      "✅ Đã xong phiên tự động khi mở máy! Tự động tắt server sau " + Math.round(shutdownWaitMs / 1000) + " giây để tiết kiệm RAM...",
+      "✅ Startup auto-run finished! Automatically shutting down server in " + Math.round(shutdownWaitMs / 1000) + "s to save RAM..."
+    ),
+    "success"
+  );
+
+  await sleepMs(shutdownWaitMs);
+  if (!taskManager.isRunning && !taskManager.isBusy) {
+    await shutdownServerGracefully("auto-start task finished");
+  }
+}
+
 const server = app.listen(PORT, HOST, function() {
   const url = "http://localhost:" + PORT;
   console.log("====================================================");
@@ -302,6 +542,12 @@ const server = app.listen(PORT, HOST, function() {
       });
     }, 500);
   }
+
+  if (process.env.AUTO_START_LAUNCH === "true") {
+    runStartupAutomationIfNeeded().catch(function(err) {
+      console.error("[AUTO-START] Unexpected error:", err);
+    });
+  }
 });
 
 server.on("error", function(err) {
@@ -312,4 +558,3 @@ server.on("error", function(err) {
     console.error("Server error:", err.message);
   }
 });
-

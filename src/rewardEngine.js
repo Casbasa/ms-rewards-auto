@@ -738,144 +738,181 @@ class TaskManager {
   }
 
   async _doCards(browser, minDelay) {
-    this.addLog(this.msg("🎯 PHẦN 1: Quét thẻ nhiệm vụ & Keep Earning tại rewards.bing.com/earn...", "🎯 PART 1: Scanning daily & Keep Earning cards on rewards.bing.com/earn..."), "info");
+    this.addLog(this.msg("🎯 PHẦN 1: Quét Thiết lập hàng ngày (/dashboard) & thẻ Keep Earning (/earn)...", "🎯 PART 1: Scanning Daily Set (/dashboard) & Keep Earning (/earn) cards..."), "info");
     try {
       const page = await browser.newPage();
       await page.setUserAgent(DESKTOP_UA);
-      await page.goto("https://rewards.bing.com/earn", { waitUntil: "networkidle2", timeout: 30000 }).catch(function () { });
-      await new Promise(function (r) { setTimeout(r, 3500); });
 
-      const cardLinks = await page.evaluate(function () {
-        var cards = [];
-        var seen = new Set();
+      const scanUrls = [
+        { url: "https://rewards.bing.com/dashboard", isDashboard: true },
+        { url: "https://rewards.bing.com/earn", isDashboard: false }
+      ];
+      const globalSeen = new Set();
+      let totalFound = 0;
 
-        function addCard(url, title, domIndex) {
-          if (!url) return;
-          url = url.replace(/\\u0026/g, "&");
-          if (!url.startsWith("http")) url = "https://rewards.bing.com" + url;
-          if (
-            seen.has(url) ||
-            url.includes("/redeem") ||
-            url.includes("/about") ||
-            url.includes("privacy") ||
-            url.includes("terms") ||
-            url.includes("spotlight/imagepuzzle") ||
-            url === "https://rewards.bing.com/" ||
-            url === "https://rewards.bing.com/earn" ||
-            url === "https://rewards.microsoft.com/"
-          ) {
-            return;
-          }
-          seen.add(url);
-          cards.push({
-            href: url,
-            title: (title || "Thẻ nhiệm vụ").replace(/\s+/g, " ").trim().substring(0, 70),
-            domIndex: domIndex,
-            isQuest: /\/earn\/quest\//i.test(url)
-          });
-        }
-
-        var earnAnchors = document.querySelectorAll("a[href]");
-        for (var a = 0; a < earnAnchors.length; a++) {
-          var anchor = earnAnchors[a];
-          if (
-            anchor.hasAttribute("disabled") ||
-            anchor.hasAttribute("data-disabled") ||
-            anchor.getAttribute("aria-disabled") === "true"
-          ) {
-            continue;
-          }
-          var txt = (anchor.innerText || "").replace(/\s+/g, " ").trim();
-          if (/\+\s*(5|10|15|20|30|50|100)\b/.test(txt)) {
-            addCard(anchor.href, txt, a);
-          }
-        }
-
-        var scripts = document.querySelectorAll("script");
-        for (var s = 0; s < scripts.length; s++) {
-          var text = scripts[s].textContent || "";
-          if (text.includes("dailySetPromotions") || text.includes("morePromotions")) {
-            var blockMatches = text.matchAll(/\{[^{}]*"destinationUrl"\s*:\s*"([^"]+)"[^{}]*"complete"\s*:\s*(true|false)[^{}]*\}/g);
-            for (var bm of blockMatches) {
-              if (bm[2] === "false") {
-                addCard(bm[1], "Thẻ nhiệm vụ chưa hoàn thành", -1);
-              }
-            }
-          }
-        }
-
-        return cards.slice(0, 15);
-      });
-
-      this.stats.cardCount = cardLinks.length;
-
-      if (cardLinks.length === 0) {
-        await page.close().catch(function () { });
-        this.addLog(this.msg("✨ Không tìm thấy thẻ chưa làm (có thể đã hoàn thành hết hôm nay).", "✨ No uncompleted cards found (all done for today)."), "success");
-        return;
-      }
-
-      this.addLog(this.msg("🎁 Phát hiện " + cardLinks.length + " thẻ nhiệm vụ chưa hoàn thành!", "🎁 Found " + cardLinks.length + " uncompleted cards!"), "success");
-
-      for (var i = 0; i < cardLinks.length; i++) {
+      for (let u = 0; u < scanUrls.length; u++) {
         if (this.shouldStop) break;
-        var card = cardLinks[i];
-        this.addLog(this.msg("💳 Thẻ [" + (i + 1) + "/" + cardLinks.length + "]: \"", "💳 Card [" + (i + 1) + "/" + cardLinks.length + "]: \"") + card.title + "\"", "info");
+        const target = scanUrls[u];
+        await page.goto(target.url, { waitUntil: "networkidle2", timeout: 30000 }).catch(function () { });
+        await new Promise(function (r) { setTimeout(r, 3500); });
 
-        var cardPage = null;
-        try {
-          if (card.domIndex >= 0) {
-            var targetPromise = browser.waitForTarget(function (t) {
-              return t.opener() === page.target();
-            }, { timeout: 6000 }).catch(function () { return null; });
+        const cardLinks = await page.evaluate(function (isDashboard) {
+          var cards = [];
+          var seen = new Set();
 
-            await page.evaluate(function (idx) {
-              var anchors = document.querySelectorAll("a[href]");
-              var el = anchors[idx];
-              if (el) {
-                el.scrollIntoView({ block: "center" });
-                el.click();
-              }
-            }, card.domIndex);
+          function addCard(url, title, domIndex) {
+            if (!url) return;
+            url = url.replace(/\\u0026/g, "&");
+            if (!url.startsWith("http")) url = "https://rewards.bing.com" + url;
+            if (
+              seen.has(url) ||
+              url.includes("/redeem") ||
+              url.includes("/about") ||
+              url.includes("/refer") ||
+              url.includes("/faq") ||
+              url.includes("/sitemap") ||
+              url.includes("privacy") ||
+              url.includes("terms") ||
+              url.includes("spotlight/imagepuzzle") ||
+              url.includes("form=airwpc") ||
+              url === "https://rewards.bing.com/" ||
+              url === "https://rewards.bing.com/dashboard" ||
+              url === "https://rewards.bing.com/earn" ||
+              url === "https://rewards.microsoft.com/"
+            ) {
+              return;
+            }
+            seen.add(url);
+            cards.push({
+              href: url,
+              title: (title || "Thẻ nhiệm vụ").replace(/\s+/g, " ").trim().substring(0, 70),
+              domIndex: domIndex,
+              isQuest: /\/earn\/quest\//i.test(url)
+            });
+          }
 
-            var newTarget = await targetPromise;
-            if (newTarget) {
-              cardPage = await newTarget.page();
-              await cardPage.setUserAgent(DESKTOP_UA).catch(function () { });
-              await cardPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(function () { });
+          var earnAnchors = document.querySelectorAll("a[href]");
+          for (var a = 0; a < earnAnchors.length; a++) {
+            var anchor = earnAnchors[a];
+            if (
+              anchor.hasAttribute("disabled") ||
+              anchor.hasAttribute("data-disabled") ||
+              anchor.getAttribute("aria-disabled") === "true"
+            ) {
+              continue;
+            }
+            var txt = (anchor.innerText || "").replace(/\s+/g, " ").trim();
+            var low = txt.toLowerCase();
+            if (low.includes("đã hoàn thành") || low.includes("completed")) {
+              continue;
+            }
+            var href = anchor.href || "";
+            var hasPlusPoints = /\+\s*(5|10|15|20|30|50|100)\b/.test(txt);
+            var isDailySetOffer = isDashboard &&
+              /(DailySet|dsetqu|rnoreward=1|BingQA_QuizLanding_Layout|filters=.*sid:)/i.test(href) &&
+              /\b(5|10|15|20|30|50|100)\b/.test(txt);
+
+            if (hasPlusPoints || isDailySetOffer) {
+              addCard(href, txt, a);
             }
           }
 
-          if (!cardPage) {
-            cardPage = await browser.newPage();
-            await cardPage.setUserAgent(DESKTOP_UA);
-            await cardPage.goto(card.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(function () { });
+          var scripts = document.querySelectorAll("script");
+          for (var s = 0; s < scripts.length; s++) {
+            var text = scripts[s].textContent || "";
+            if (text.includes("dailySetPromotions") || text.includes("morePromotions")) {
+              var blockMatches = text.matchAll(/\{[^{}]*"destinationUrl"\s*:\s*"([^"]+)"[^{}]*"complete"\s*:\s*(true|false)[^{}]*\}/g);
+              for (var bm of blockMatches) {
+                if (bm[2] === "false") {
+                  addCard(bm[1], "Thẻ nhiệm vụ chưa hoàn thành", -1);
+                }
+              }
+            }
           }
 
-          await new Promise(function (r) { setTimeout(r, 2500 + Math.random() * 1000); });
-          var solvedMsg = "";
-          if (card.isQuest || /\/earn\/quest\//i.test(cardPage.url())) {
-            solvedMsg = await this._solveWebQuest(browser, cardPage);
-          } else {
-            solvedMsg = await this._solveCardInteractions(cardPage);
-          }
-          this.stats.cardsCompleted++;
-          this.addLog(this.msg("✅ Đã xử lý thẻ [" + (i + 1) + "]", "✅ Completed card [" + (i + 1) + "]") + (solvedMsg ? " (" + solvedMsg + ")" : ""), "success");
-        } catch (err) {
-          this.addLog(this.msg("⚠️ Lỗi thẻ [" + (i + 1) + "]: ", "⚠️ Card [" + (i + 1) + "] error: ") + err.message.substring(0, 80), "warning");
-        } finally {
-          if (cardPage) await cardPage.close().catch(function () { });
-        }
+          return cards.slice(0, 15);
+        }, target.isDashboard);
 
-        if (i < cardLinks.length - 1 && !this.shouldStop) {
-          var delay = (Math.random() * 3 + 2) * 1000;
-          this.addLog(this.msg("⏳ Nghỉ " + (delay / 1000).toFixed(1) + "s...", "⏳ Waiting " + (delay / 1000).toFixed(1) + "s..."), "debug");
-          await new Promise(function (r) { setTimeout(r, delay); });
+        const freshCards = cardLinks.filter(function (c) {
+          if (globalSeen.has(c.href)) return false;
+          globalSeen.add(c.href);
+          return true;
+        });
+
+        if (freshCards.length === 0) continue;
+
+        totalFound += freshCards.length;
+        this.stats.cardCount = totalFound;
+        this.addLog(this.msg(
+          "🎁 Phát hiện " + freshCards.length + " thẻ chưa hoàn thành tại " + (target.isDashboard ? "/dashboard" : "/earn") + "!",
+          "🎁 Found " + freshCards.length + " uncompleted cards on " + (target.isDashboard ? "/dashboard" : "/earn") + "!"
+        ), "success");
+
+        for (var i = 0; i < freshCards.length; i++) {
+          if (this.shouldStop) break;
+          var card = freshCards[i];
+          var cardNo = this.stats.cardsCompleted + 1;
+          this.addLog(this.msg("💳 Thẻ [" + cardNo + "/" + totalFound + "]: \"", "💳 Card [" + cardNo + "/" + totalFound + "]: \"") + card.title + "\"", "info");
+
+          var cardPage = null;
+          try {
+            if (card.domIndex >= 0) {
+              var targetPromise = browser.waitForTarget(function (t) {
+                return t.opener() === page.target();
+              }, { timeout: 6000 }).catch(function () { return null; });
+
+              await page.evaluate(function (idx) {
+                var anchors = document.querySelectorAll("a[href]");
+                var el = anchors[idx];
+                if (el) {
+                  el.scrollIntoView({ block: "center" });
+                  el.click();
+                }
+              }, card.domIndex);
+
+              var newTarget = await targetPromise;
+              if (newTarget) {
+                cardPage = await newTarget.page();
+                await cardPage.setUserAgent(DESKTOP_UA).catch(function () { });
+                await cardPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(function () { });
+              }
+            }
+
+            if (!cardPage) {
+              cardPage = await browser.newPage();
+              await cardPage.setUserAgent(DESKTOP_UA);
+              await cardPage.goto(card.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(function () { });
+            }
+
+            await new Promise(function (r) { setTimeout(r, 2500 + Math.random() * 1000); });
+            var solvedMsg = "";
+            if (card.isQuest || /\/earn\/quest\//i.test(cardPage.url())) {
+              solvedMsg = await this._solveWebQuest(browser, cardPage);
+            } else {
+              solvedMsg = await this._solveCardInteractions(cardPage);
+            }
+            this.stats.cardsCompleted++;
+            this.addLog(this.msg("✅ Đã xử lý thẻ [" + this.stats.cardsCompleted + "]", "✅ Completed card [" + this.stats.cardsCompleted + "]") + (solvedMsg ? " (" + solvedMsg + ")" : ""), "success");
+          } catch (err) {
+            this.addLog(this.msg("⚠️ Lỗi thẻ [" + cardNo + "]: ", "⚠️ Card [" + cardNo + "] error: ") + err.message.substring(0, 80), "warning");
+          } finally {
+            if (cardPage) await cardPage.close().catch(function () { });
+          }
+
+          if (i < freshCards.length - 1 && !this.shouldStop) {
+            var delay = (Math.random() * 3 + 2) * 1000;
+            this.addLog(this.msg("⏳ Nghỉ " + (delay / 1000).toFixed(1) + "s...", "⏳ Waiting " + (delay / 1000).toFixed(1) + "s..."), "debug");
+            await new Promise(function (r) { setTimeout(r, delay); });
+          }
         }
       }
 
       await page.close().catch(function () { });
-      this.addLog(this.msg("🎯 Thẻ: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " hoàn thành.", "🎯 Cards: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " completed."), "success");
+      if (totalFound === 0) {
+        this.addLog(this.msg("✨ Không tìm thấy thẻ chưa làm (có thể đã hoàn thành hết hôm nay).", "✨ No uncompleted cards found (all done for today)."), "success");
+      } else {
+        this.addLog(this.msg("🎯 Thẻ: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " hoàn thành.", "🎯 Cards: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " completed."), "success");
+      }
     } catch (err) {
       this.addLog(this.msg("⚠️ Lỗi phần thẻ: ", "⚠️ Cards section error: ") + err.message, "warning");
     }
@@ -1053,9 +1090,15 @@ class TaskManager {
       }
 
       const startClicked = await page.evaluate(() => {
-        const startBtn = document.querySelector("#rqStartQuiz, input[type='button'][value*='Start'], .rq_button");
+        const startBtn = document.querySelector("#rqStartQuiz, input[type='button'][value*='Start'], input[type='button'][value*='Bắt đầu'], .rq_button");
         if (startBtn) {
           startBtn.click();
+          return true;
+        }
+        const btns = Array.from(document.querySelectorAll("button, a[role='button']"));
+        const viStart = btns.find(el => el.offsetParent !== null && /^(start|start playing|bắt đầu|bắt đầu chơi|bắt đầu bài kiểm tra)$/i.test((el.innerText || "").trim()));
+        if (viStart) {
+          viStart.click();
           return true;
         }
         return false;
@@ -1175,10 +1218,11 @@ class TaskManager {
   }
 
   async _doEdgeBrowsingStreak(browser) {
-    this.addLog(this.msg("🌐 PHẦN 3: Giữ Edge duyệt web 30 phút (Edge Browsing Streak)...", "🌐 PART 3: Keeping Edge browsing for 30 min (Edge Browsing Streak)..."), "info");
+    this.addLog(this.msg("🌐 PHẦN 3: Giữ Edge duyệt web 35 phút (đảm bảo đủ 30/30 phút Edge Browsing Streak)...", "🌐 PART 3: Keeping Edge browsing for 35 min (to ensure full 30/30 Edge Browsing Streak)..."), "info");
     const browseUrls = [
       "https://www.bing.com/",
       "https://www.msn.com/",
+      "https://rewards.bing.com/dashboard",
       "https://rewards.bing.com/earn"
     ];
     let page = null;
@@ -1187,13 +1231,17 @@ class TaskManager {
       await page.setUserAgent(DESKTOP_UA);
       await page.setViewport({ width: 1280, height: 800 });
 
-      const totalSeconds = 30 * 60;
+      const totalSeconds = 35 * 60;
       for (let elapsed = 0; elapsed < totalSeconds; elapsed++) {
         if (this.shouldStop) break;
-        if (elapsed % 90 === 0) {
-          const targetUrl = browseUrls[(elapsed / 90) % browseUrls.length];
+        if (elapsed % 60 === 0) {
+          const targetUrl = browseUrls[(elapsed / 60) % browseUrls.length];
           await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => { });
+          await page.mouse.move(200 + Math.random() * 600, 200 + Math.random() * 400).catch(() => { });
           await page.evaluate(() => window.scrollBy(0, 200 + Math.random() * 300)).catch(() => { });
+        } else if (elapsed % 30 === 0) {
+          await page.mouse.move(200 + Math.random() * 600, 200 + Math.random() * 400).catch(() => { });
+          await page.evaluate(() => window.scrollBy(0, (Math.random() > 0.5 ? 1 : -1) * (120 + Math.random() * 180))).catch(() => { });
         }
         if (elapsed > 0 && elapsed % 300 === 0) {
           const remainMin = Math.ceil((totalSeconds - elapsed) / 60);
@@ -1202,7 +1250,7 @@ class TaskManager {
         await new Promise(r => setTimeout(r, 1000));
       }
       if (!this.shouldStop) {
-        this.addLog(this.msg("✅ Đã hoàn thành 30 phút duyệt web trên Edge!", "✅ Completed 30-minute Edge browsing streak!"), "success");
+        this.addLog(this.msg("✅ Đã hoàn thành 35 phút duyệt web trên Edge!", "✅ Completed 35-minute Edge browsing streak!"), "success");
       }
     } catch (e) {
       this.addLog(this.msg("⚠️ Lỗi Edge Browsing Streak: ", "⚠️ Edge Browsing Streak error: ") + e.message.substring(0, 80), "warning");

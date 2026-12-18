@@ -75,6 +75,7 @@ When you open `http://localhost:3000`, you will see two panels:
   - **`👻 Ẩn cửa sổ Chrome`:** Runs Chrome invisibly in the background so it does not interrupt your work OR NOT. Uncheck this if you want to watch what the browser is doing.
   - **`⏳ Tự động chờ 15 phút khi gặp giới hạn Cooldown`:** If 5 searches in a row earn 0 points (Microsoft's 15-minute cooldown), the tool automatically pauses for 15 minutes and then resumes. If points still do not increase afterward, it assumes you hit today's limit and stops early.
   - **`🌐 Giữ Edge duyệt web 30 phút (Edge Browsing Streak)`:** Uses Microsoft Edge (`msedge.exe`) and keeps a lightweight browsing session open for 30 minutes after searching to help trigger the Edge Browsing Streak. *(Note: On Windows 11, combining this with `👻 Ẩn cửa sổ Chrome` launches `msedge.exe --headless=new`, which can leave Alt+Tab ghost tabs; uncheck `👻 Ẩn cửa sổ Chrome` if you want Edge visible without ghost tabs.)*
+  - **`⏻ Tự động chạy ngầm khi mở máy Windows` (Optional, off by default):** Creates/removes a Windows Startup shortcut (`shell:startup`) to launch silently at login, wait for internet, auto-run your saved settings once per day, and automatically shut down the server afterward to save RAM.
 - **Speed & Count:**
   - **Số lượt / chế độ:** Number of searches per mode (for example, `20` or `30` OR NOT).
   - **Delay tối thiểu / tối đa (s):** Random wait time in seconds between searches (e.g., `4` to `8` seconds).
@@ -121,7 +122,9 @@ When you open `http://localhost:3000`, you will see two panels:
 ms-rewards-auto/
 ├── src/
 │   ├── rewardEngine.js         # Puppeteer automation engine
-│   └── autoUpdater.js          # GitHub update checker & installer
+│   ├── autoUpdater.js          # GitHub update checker & installer
+│   ├── autoStart.js            # Optional Windows Startup shortcut manager
+│   └── launchHiddenDesktop.ps1 # Hidden Win32 desktop launcher (ghost-tab free)
 ├── public/
 │   ├── index.html              # Web UI
 │   ├── style.css               # UI styling
@@ -138,3 +141,10 @@ ms-rewards-auto/
 ```
 
 > **Security Note:** Never share your `profile/` folder with anyone—it contains your active Microsoft login ssession....... or not
+
+---
+
+## Disclaimer
+
+This tool is provided for **educational and personal automation purposes only**. Using automated scripts may violate the **Microsoft Services Agreement / Microsoft Rewards Terms of Service**, which could result in search cooldowns, point restrictions, or account suspension. You use this tool entirely at your own risk, and the author is not responsible for any account penalties or losses.
+

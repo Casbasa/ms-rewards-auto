@@ -4,3 +4,4 @@ profile/
 config.json
 .update-version
 headless-shell/
+public/public/
