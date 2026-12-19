@@ -4,6 +4,7 @@ const fs = require("fs");
 const net = require("net");
 const http = require("http");
 const { execFileSync } = require("child_process");
+const { showCompletionPopup } = require("./notify");
 
 function findHeadlessShellPath() {
   const baseDir = path.join(__dirname, "..", "headless-shell");
@@ -719,6 +720,33 @@ class TaskManager {
 
       this.addLog(this.msg("🎉 HOÀN TẤT TOÀN BỘ NHIỆM VỤ!", "🎉 ALL TASKS COMPLETED!"), "success");
 
+      if (!this.shouldStop) {
+        const lines = [];
+        lines.push(this.msg(
+          "Tìm kiếm: " + this.stats.successful + " thành công / " + this.stats.failed + " lỗi",
+          "Searches: " + this.stats.successful + " succeeded / " + this.stats.failed + " failed"
+        ));
+        if (this.stats.cardCount > 0) {
+          lines.push(this.msg(
+            "Thẻ nhiệm vụ: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " hoàn thành",
+            "Cards: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " completed"
+          ));
+        }
+        if (this.stats.pointsAfter !== null) {
+          const earnedText = this.stats.pointsBefore !== null
+            ? (this.stats.pointsEarned >= 0 ? "+" : "") + this.stats.pointsEarned
+            : "";
+          lines.push(this.msg(
+            "Điểm Rewards: " + this.stats.pointsAfter + (earnedText ? " (" + earnedText + " điểm)" : ""),
+            "Rewards points: " + this.stats.pointsAfter + (earnedText ? " (" + earnedText + " pts)" : "")
+          ));
+        }
+        showCompletionPopup(
+          this.msg("MS Rewards Auto — Hoàn thành!", "MS Rewards Auto — Completed!"),
+          lines.join("\n")
+        );
+      }
+
     } catch (err) {
       this.addLog((this.lang === "en" ? "❌ Error: " : "❌ Lỗi: ") + err.message, "error");
       console.error(err);
@@ -760,25 +788,29 @@ class TaskManager {
           var cards = [];
           var seen = new Set();
 
-          function addCard(url, title, domIndex) {
+          function addCard(url, title, domIndex, isRewardCard) {
             if (!url) return;
-            url = url.replace(/\\u0026/g, "&");
+            url = url.replace(/\\u0026/gi, "&").replace(/\\u003d/gi, "=");
             if (!url.startsWith("http")) url = "https://rewards.bing.com" + url;
+            var lowUrl = url.toLowerCase();
+            var isNavOnly = !isRewardCard && (
+              lowUrl.includes("/redeem") ||
+              lowUrl.includes("/about") ||
+              lowUrl.includes("/refer") ||
+              lowUrl.includes("/faq") ||
+              lowUrl.includes("/sitemap")
+            );
             if (
               seen.has(url) ||
-              url.includes("/redeem") ||
-              url.includes("/about") ||
-              url.includes("/refer") ||
-              url.includes("/faq") ||
-              url.includes("/sitemap") ||
-              url.includes("privacy") ||
-              url.includes("terms") ||
-              url.includes("spotlight/imagepuzzle") ||
-              url.includes("form=airwpc") ||
-              url === "https://rewards.bing.com/" ||
-              url === "https://rewards.bing.com/dashboard" ||
-              url === "https://rewards.bing.com/earn" ||
-              url === "https://rewards.microsoft.com/"
+              isNavOnly ||
+              lowUrl.includes("privacy") ||
+              lowUrl.includes("terms") ||
+              lowUrl.includes("spotlight/imagepuzzle") ||
+              lowUrl.includes("form=airwpc") ||
+              lowUrl === "https://rewards.bing.com/" ||
+              lowUrl === "https://rewards.bing.com/dashboard" ||
+              lowUrl === "https://rewards.bing.com/earn" ||
+              lowUrl === "https://rewards.microsoft.com/"
             ) {
               return;
             }
@@ -813,7 +845,7 @@ class TaskManager {
               /\b(5|10|15|20|30|50|100)\b/.test(txt);
 
             if (hasPlusPoints || isDailySetOffer) {
-              addCard(href, txt, a);
+              addCard(href, txt, a, true);
             }
           }
 
@@ -824,7 +856,7 @@ class TaskManager {
               var blockMatches = text.matchAll(/\{[^{}]*"destinationUrl"\s*:\s*"([^"]+)"[^{}]*"complete"\s*:\s*(true|false)[^{}]*\}/g);
               for (var bm of blockMatches) {
                 if (bm[2] === "false") {
-                  addCard(bm[1], "Thẻ nhiệm vụ chưa hoàn thành", -1);
+                  addCard(bm[1], "Thẻ nhiệm vụ chưa hoàn thành", -1, true);
                 }
               }
             }
