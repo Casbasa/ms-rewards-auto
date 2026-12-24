@@ -253,6 +253,7 @@ class TaskManager {
       pointsBefore: null, pointsAfter: null, pointsEarned: 0
     };
     this.loginStatus = "unknown";
+    this.lastRunResult = null;
     this.activeBrowser = null;
     this._stopTimer = null;
     this.lang = "vi";
@@ -579,6 +580,12 @@ class TaskManager {
     this.isRunning = true;
     this.isBusy = true;
     this.shouldStop = false;
+    this.lastRunResult = {
+      completed: false,
+      stopped: false,
+      loggedIn: false,
+      error: null
+    };
 
     const mode = opts.mode || "both";
     const count = opts.count || 20;
@@ -624,6 +631,8 @@ class TaskManager {
     };
 
     let browser = null;
+    let completedAll = false;
+    let runError = null;
     try {
       this.addLog(this.msg(
         "🚀 Khởi động Chrome (" + (headless ? "Ẩn cửa sổ" : "Hiện cửa sổ") + ")...",
@@ -719,6 +728,9 @@ class TaskManager {
       }
 
       this.addLog(this.msg("🎉 HOÀN TẤT TOÀN BỘ NHIỆM VỤ!", "🎉 ALL TASKS COMPLETED!"), "success");
+      if (!this.shouldStop) {
+        completedAll = true;
+      }
 
       if (!this.shouldStop) {
         const lines = [];
@@ -748,9 +760,11 @@ class TaskManager {
       }
 
     } catch (err) {
-      this.addLog((this.lang === "en" ? "❌ Error: " : "❌ Lỗi: ") + err.message, "error");
+      runError = err && err.message ? err.message : String(err);
+      this.addLog((this.lang === "en" ? "❌ Error: " : "❌ Lỗi: ") + runError, "error");
       console.error(err);
     } finally {
+      const wasStopped = Boolean(this.shouldStop);
       if (this._stopTimer) {
         clearTimeout(this._stopTimer);
         this._stopTimer = null;
@@ -759,6 +773,12 @@ class TaskManager {
         await this._forceKillBrowser(browser);
         this.activeBrowser = null;
       }
+      this.lastRunResult = {
+        completed: completedAll && !wasStopped && !runError,
+        stopped: wasStopped,
+        loggedIn: this.loginStatus === "logged_in",
+        error: runError
+      };
       this.isRunning = false;
       this.isBusy = false;
       this.shouldStop = false;
@@ -1140,34 +1160,98 @@ class TaskManager {
       }
 
       let steps = 0;
-      for (let round = 0; round < 12; round++) {
+      for (let round = 0; round < 30; round++) {
         if (this.shouldStop) break;
         const done = await page.evaluate(() => {
-          return !!document.querySelector("#quizCompleteContainer, .rqCompleted, #rqPointsText");
+          const doneSelectors = ["#quizCompleteContainer", ".rqCompleted", "#QuizComplete", ".wk_summary"];
+          for (const sel of doneSelectors) {
+            const el = document.querySelector(sel);
+            if (el && el.offsetParent !== null) return true;
+          }
+          return false;
         });
         if (done && steps > 0) break;
 
-        const answered = await page.evaluate(() => {
+        const action = await page.evaluate(() => {
+          function isVisible(el) {
+            if (!el) return false;
+            if (el.offsetParent === null) return false;
+            const st = window.getComputedStyle(el);
+            return st && st.visibility !== "hidden" && st.display !== "none" && st.pointerEvents !== "none";
+          }
+
+          function isDisabled(el) {
+            if (!el) return true;
+            if (el.disabled || el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true") return true;
+            const cls = String(el.className || "").toLowerCase();
+            if (cls.includes("incorrect") || cls.includes("wrong") || cls.includes("correctanswer") || cls.includes("rqoptioncorrect") || cls.includes("disabled")) return true;
+            return false;
+          }
+
+          const qHeader = document.querySelector("#rqHeaderQuestion, .rqQuestion, .wk_Question, .b_quizQuestion, h1, h2");
+          const qSig = (qHeader ? (qHeader.innerText || "") : "").replace(/\s+/g, " ").trim().slice(0, 80);
+
+          const nextBtn = document.querySelector(".wk_button, input.wk_button, #nextQuestionbtn, button[id*='next' i]");
+          if (isVisible(nextBtn) && !isDisabled(nextBtn)) {
+            const nextTxt = ((nextBtn.innerText || nextBtn.value || "") + "").trim();
+            if (!nextTxt || /^(next|continue|next question|tiếp|tiếp theo|tiếp tục|câu tiếp theo|get your score|xem điểm)$/i.test(nextTxt)) {
+              nextBtn.click();
+              return "next";
+            }
+          }
+
+          const allButtons = Array.from(document.querySelectorAll("button, input[type='button'], input[type='submit'], a[role='button']"));
+          const textNext = allButtons.find(el => {
+            if (!isVisible(el) || isDisabled(el)) return false;
+            const txt = ((el.innerText || el.value || "") + "").trim();
+            return /^(next|continue|next question|tiếp|tiếp theo|tiếp tục|câu tiếp theo|get your score|xem điểm)$/i.test(txt);
+          });
+          if (textNext) {
+            textNext.click();
+            return "next";
+          }
+
+          const correctOpts = Array.from(document.querySelectorAll("[id^='rqAnswerOption'][iscorrectoption='True'], [iscorrectoption='True']"));
+          const visibleCorrect = correctOpts.find(el => {
+            if (!isVisible(el) || isDisabled(el)) return false;
+            const sig = qSig + "|" + ((el.innerText || el.value || el.id || "") + "").trim().slice(0, 60);
+            return el.getAttribute("data-ms-clicked-sig") !== sig;
+          });
+          if (visibleCorrect) {
+            const sig = qSig + "|" + ((visibleCorrect.innerText || visibleCorrect.value || visibleCorrect.id || "") + "").trim().slice(0, 60);
+            visibleCorrect.setAttribute("data-ms-clicked-sig", sig);
+            visibleCorrect.click();
+            return "option";
+          }
+
           const optionSelectors = [
-            "[id^='rqAnswerOption']:not([disabled])",
+            "[id^='rqAnswerOption']",
             ".wk_OptionClickClass",
             ".rqOption",
+            "[role='radio']",
             ".b_cards .b_rich a"
           ];
           for (const sel of optionSelectors) {
             const opts = Array.from(document.querySelectorAll(sel));
-            const visible = opts.find(el => el.offsetParent !== null);
-            if (visible) {
-              visible.click();
-              return true;
+            const candidate = opts.find(el => {
+              if (!isVisible(el) || isDisabled(el)) return false;
+              const sig = qSig + "|" + ((el.innerText || el.value || el.id || "") + "").trim().slice(0, 60);
+              return el.getAttribute("data-ms-clicked-sig") !== sig;
+            });
+            if (candidate) {
+              const sig = qSig + "|" + ((candidate.innerText || candidate.value || candidate.id || "") + "").trim().slice(0, 60);
+              candidate.setAttribute("data-ms-clicked-sig", sig);
+              candidate.click();
+              return "option";
             }
           }
-          return false;
+
+          return "";
         });
 
-        if (!answered) break;
+        if (!action) break;
         steps++;
-        await new Promise(r => setTimeout(r, 1500 + Math.random() * 800));
+        await new Promise(r => setTimeout(r, 1400 + Math.random() * 700));
       }
 
       if (steps > 0) return "Đã trả lời Quiz (" + steps + " bước)";

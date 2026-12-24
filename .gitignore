@@ -5,3 +5,4 @@ config.json
 .update-version
 headless-shell/
 public/public/
+autostart.log

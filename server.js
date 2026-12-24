@@ -1,6 +1,8 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
+const http = require("http");
 const https = require("https");
 const { taskManager, findChromePath } = require("./src/rewardEngine");
 const { checkForUpdate, applyUpdate } = require("./src/autoUpdater");
@@ -12,6 +14,27 @@ const rawPort = parseInt(process.env.PORT, 10);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
 const HOST = "127.0.0.1";
 const CONFIG_PATH = path.join(__dirname, "config.json");
+const AUTOSTART_LOG_PATH = path.join(__dirname, "autostart.log");
+
+function appendAutoStartLog(line) {
+  if (process.env.AUTO_START_LAUNCH !== "true") return;
+  try {
+    const ts = new Date().toLocaleString("vi-VN", { hour12: false });
+    fs.appendFileSync(AUTOSTART_LOG_PATH, "[" + ts + "] " + line + "\n", "utf8");
+  } catch (e) {}
+}
+
+if (process.env.AUTO_START_LAUNCH === "true") {
+  try {
+    fs.writeFileSync(AUTOSTART_LOG_PATH, "", "utf8");
+  } catch (e) {}
+  const origAddLog = taskManager.addLog.bind(taskManager);
+  taskManager.addLog = function(message, type) {
+    appendAutoStartLog("[" + String(type || "info").toUpperCase() + "] " + String(message || ""));
+    return origAddLog(message, type);
+  };
+  appendAutoStartLog("Server started with AUTO_START_LAUNCH=true");
+}
 
 const DEFAULT_CONFIG = {
   mode: "both",
@@ -126,6 +149,7 @@ app.post("/api/config", function(req, res) {
 });
 
 let lastUiPingAt = 0;
+let manualTaskStarted = false;
 
 function isUiActive() {
   return Date.now() - lastUiPingAt < 10000;
@@ -143,22 +167,88 @@ function sleepMs(ms) {
   return new Promise(function(resolve) { setTimeout(resolve, ms); });
 }
 
-function checkInternetOnce(timeoutMs) {
+function hasActiveNetworkInterface() {
+  try {
+    const interfaces = os.networkInterfaces();
+    const names = Object.keys(interfaces || {});
+    for (let i = 0; i < names.length; i++) {
+      const addrs = interfaces[names[i]] || [];
+      for (let j = 0; j < addrs.length; j++) {
+        const addr = addrs[j];
+        if (!addr || addr.internal || !addr.address) continue;
+        const ip = String(addr.address).trim().toLowerCase();
+        if (ip === "0.0.0.0" || ip === "::") continue;
+        if (/^169\.254\./.test(ip)) continue;
+        if (/^fe[89ab][0-9a-f]:/.test(ip)) continue;
+        return true;
+      }
+    }
+    return false;
+  } catch (e) {
+    return true;
+  }
+}
+
+function isAllowedRedirectLocation(locationHeader) {
+  if (!locationHeader) return true;
+  const loc = String(locationHeader).trim();
+  if (!loc || loc.startsWith("/")) return true;
+  try {
+    const parsed = new URL(loc);
+    const host = (parsed.hostname || "").toLowerCase();
+    if (host === "127.0.0.1" || host === "localhost") return true;
+    return /(^|\.)(bing\.com|microsoft\.com|live\.com|microsoftonline\.com|msn\.com)$/.test(host);
+  } catch (e) {
+    return false;
+  }
+}
+
+function isValidOnlineResponse(statusCode, locationHeader) {
+  if (statusCode >= 200 && statusCode < 300) return true;
+  if (statusCode === 301 || statusCode === 302 || statusCode === 303 || statusCode === 307 || statusCode === 308) {
+    return isAllowedRedirectLocation(locationHeader);
+  }
+  return false;
+}
+
+function checkInternetOnce(timeoutMs, targetUrl) {
+  const url = targetUrl || process.env.AUTO_START_CHECK_URL || "https://rewards.bing.com";
+  const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(url);
+  if (!isLoopback && !hasActiveNetworkInterface()) {
+    return Promise.resolve(false);
+  }
+  const waitTimeout = timeoutMs || 5000;
+  const client = url.startsWith("http://") ? http : https;
   return new Promise(function(resolve) {
     let settled = false;
+    let req = null;
+    const guard = setTimeout(function() {
+      if (req) {
+        try { req.destroy(); } catch (e) {}
+      }
+      done(false);
+    }, waitTimeout + 1500);
     function done(ok) {
       if (!settled) {
         settled = true;
+        clearTimeout(guard);
         resolve(ok);
       }
     }
     try {
-      const req = https.request(
-        "https://rewards.bing.com",
-        { method: "HEAD", timeout: timeoutMs || 5000 },
+      req = client.request(
+        url,
+        {
+          method: "HEAD",
+          timeout: waitTimeout,
+          agent: false,
+          headers: { Connection: "close" }
+        },
         function(res) {
           res.resume();
-          done(true);
+          const code = res.statusCode || 0;
+          const loc = res.headers ? res.headers.location : "";
+          done(isValidOnlineResponse(code, loc));
         }
       );
       req.on("timeout", function() {
@@ -175,12 +265,51 @@ function checkInternetOnce(timeoutMs) {
   });
 }
 
-async function waitForInternet(maxAttempts, intervalMs) {
-  for (let i = 0; i < maxAttempts; i++) {
-    if (await checkInternetOnce(5000)) return true;
-    if (i < maxAttempts - 1) await sleepMs(intervalMs);
+async function sleepWithCancel(totalMs, shouldCancel) {
+  const stepMs = totalMs > 2000 ? 2000 : totalMs;
+  let elapsed = 0;
+  while (elapsed < totalMs) {
+    const cancelReason = shouldCancel ? shouldCancel() : null;
+    if (cancelReason) return cancelReason;
+    const chunk = Math.min(stepMs, totalMs - elapsed);
+    await sleepMs(chunk);
+    elapsed += chunk;
   }
-  return false;
+  return shouldCancel ? shouldCancel() : null;
+}
+
+async function waitForInternetUntilReady(opts) {
+  const fastAttempts = opts.fastAttempts || 12;
+  const fastIntervalMs = opts.fastIntervalMs || 10000;
+  const slowIntervalMs = opts.slowIntervalMs || 30000;
+  const maxAttempts = opts.maxAttempts || 0;
+  const shouldCancel = opts.shouldCancel;
+  const onFirstOffline = opts.onFirstOffline;
+
+  let attempt = 0;
+  let notifiedOffline = false;
+  while (true) {
+    const cancelReason = shouldCancel ? shouldCancel() : null;
+    if (cancelReason) {
+      return { online: false, reason: cancelReason };
+    }
+    if (await checkInternetOnce(5000)) {
+      return { online: true, wasOffline: attempt > 0 };
+    }
+    if (!notifiedOffline) {
+      notifiedOffline = true;
+      if (onFirstOffline) onFirstOffline();
+    }
+    attempt += 1;
+    if (maxAttempts > 0 && attempt >= maxAttempts) {
+      return { online: false, reason: "timeout" };
+    }
+    const waitMs = attempt < fastAttempts ? fastIntervalMs : slowIntervalMs;
+    const cancelDuringSleep = await sleepWithCancel(waitMs, shouldCancel);
+    if (cancelDuringSleep) {
+      return { online: false, reason: cancelDuringSleep };
+    }
+  }
 }
 
 app.get("/api/status", function(req, res) {
@@ -264,6 +393,7 @@ app.post("/api/start", async function(req, res) {
     return res.status(409).json({ error: taskManager.lang === "en" ? "Another operation is already running!" : "Đang có tác vụ khác đang chạy!" });
   }
 
+  manualTaskStarted = true;
   const cfg = loadConfig();
   const merged = sanitizeConfig(Object.assign({}, cfg, body));
   taskManager.lang = merged.lang;
@@ -385,6 +515,7 @@ process.on("unhandledRejection", function(reason) {
 });
 
 async function shutdownServerGracefully(reason) {
+  appendAutoStartLog("Shutting down server: " + reason);
   console.log("[AUTO-START] Shutting down server (" + reason + ")...");
   try {
     await taskManager.cleanUp();
@@ -448,7 +579,19 @@ async function runStartupAutomationIfNeeded() {
   const rawInitialDelay = parseInt(process.env.AUTO_START_DELAY_MS, 10);
   const initialDelayMs = Number.isFinite(rawInitialDelay) && rawInitialDelay >= 0 ? rawInitialDelay : 20000;
   const rawNetInterval = parseInt(process.env.AUTO_START_NET_INTERVAL_MS, 10);
-  const netIntervalMs = Number.isFinite(rawNetInterval) && rawNetInterval >= 500 ? rawNetInterval : 10000;
+  const netIntervalMs = Number.isFinite(rawNetInterval) && rawNetInterval >= 100 ? rawNetInterval : 10000;
+  const rawOfflineInterval = parseInt(process.env.AUTO_START_OFFLINE_INTERVAL_MS, 10);
+  const offlineIntervalMs = Number.isFinite(rawOfflineInterval) && rawOfflineInterval >= 100 ? rawOfflineInterval : 30000;
+  const rawMaxAttempts = parseInt(process.env.AUTO_START_MAX_WAIT_ATTEMPTS, 10);
+  const maxWaitAttempts = Number.isFinite(rawMaxAttempts) && rawMaxAttempts > 0 ? rawMaxAttempts : 0;
+
+  function getCancelReason() {
+    if (manualTaskStarted || taskManager.isRunning || taskManager.isBusy) return "manual";
+    const currentCfg = loadConfig();
+    if (!currentCfg.autoStartOnBoot) return "disabled";
+    if (currentCfg.lastAutoStartDate === getTodayLocalDateStr()) return "already_completed";
+    return null;
+  }
 
   taskManager.addLog(
     taskManager.msg(
@@ -459,29 +602,71 @@ async function runStartupAutomationIfNeeded() {
   );
 
   if (initialDelayMs > 0) {
-    await sleepMs(initialDelayMs);
+    const cancelEarly = await sleepWithCancel(initialDelayMs, getCancelReason);
+    if (cancelEarly) {
+      if (cancelEarly !== "manual" && !isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+        await shutdownServerGracefully(cancelEarly);
+      }
+      return;
+    }
   }
 
-  const online = await waitForInternet(12, netIntervalMs);
-  if (!online) {
-    taskManager.addLog(
-      taskManager.msg(
-        "⚠️ Không có kết nối mạng sau 2 phút. Hủy tự động chạy khi mở máy.",
-        "⚠️ No internet connection after 2 minutes. Aborting startup auto-run."
-      ),
-      "warning"
-    );
-    await sleepMs(3000);
-    if (!isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
-      await shutdownServerGracefully("offline");
+  const netResult = await waitForInternetUntilReady({
+    fastAttempts: 12,
+    fastIntervalMs: netIntervalMs,
+    slowIntervalMs: offlineIntervalMs,
+    maxAttempts: maxWaitAttempts,
+    shouldCancel: getCancelReason,
+    onFirstOffline: function() {
+      taskManager.addLog(
+        taskManager.msg(
+          "🌐 Chưa có kết nối mạng. Tool sẽ tiếp tục chờ ngầm và tự động chạy ngay khi máy có Wi-Fi/Internet...",
+          "🌐 No internet connection yet. Waiting silently in the background and will auto-run once internet is connected..."
+        ),
+        "warning"
+      );
+    }
+  });
+
+  if (!netResult.online) {
+    if (netResult.reason === "timeout") {
+      taskManager.addLog(
+        taskManager.msg(
+          "⚠️ Hết thời gian chờ kết nối mạng. Hủy tự động chạy khi mở máy.",
+          "⚠️ Timed out waiting for internet connection. Aborting startup auto-run."
+        ),
+        "warning"
+      );
+    }
+    if (netResult.reason !== "manual") {
+      await sleepMs(3000);
+      if (!isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+        await shutdownServerGracefully(netResult.reason || "offline");
+      }
     }
     return;
   }
 
-  if (taskManager.isRunning || taskManager.isBusy) {
+  if (netResult.wasOffline && initialDelayMs > 0) {
+    const settleMs = Math.min(3000, initialDelayMs);
+    const cancelSettle = await sleepWithCancel(settleMs, getCancelReason);
+    if (cancelSettle) {
+      if (cancelSettle !== "manual" && !isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+        await shutdownServerGracefully(cancelSettle);
+      }
+      return;
+    }
+  }
+
+  const finalCancel = getCancelReason();
+  if (finalCancel) {
+    if (finalCancel !== "manual" && !isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
+      await shutdownServerGracefully(finalCancel);
+    }
     return;
   }
 
+  const runDate = getTodayLocalDateStr();
   const latestCfg = loadConfig();
   taskManager.lang = latestCfg.lang || "vi";
   taskManager.addLog(
@@ -492,6 +677,7 @@ async function runStartupAutomationIfNeeded() {
     "success"
   );
 
+  let startTaskThrew = false;
   try {
     await taskManager.startTask({
       mode: latestCfg.mode,
@@ -506,25 +692,53 @@ async function runStartupAutomationIfNeeded() {
       chromePath: findChromePath()
     });
   } catch (err) {
+    startTaskThrew = true;
     console.error("[AUTO-START] Task error:", err);
   }
 
-  if (!taskManager.shouldStop && taskManager.loginStatus === "logged_in") {
-    saveConfig({ lastAutoStartDate: today });
+  const runResult = taskManager.lastRunResult;
+  const hasSearchTotal = taskManager.stats && taskManager.stats.total > 0;
+  const allSearchesFailed = hasSearchTotal && taskManager.stats.successful === 0 && taskManager.stats.failed > 0;
+  const taskSucceeded = Boolean(
+    !startTaskThrew &&
+    runResult &&
+    runResult.completed &&
+    !runResult.stopped &&
+    !runResult.error &&
+    runResult.loggedIn &&
+    !allSearchesFailed
+  );
+
+  if (taskSucceeded) {
+    saveConfig({ lastAutoStartDate: runDate });
+  }
+
+  if (runResult && runResult.stopped && isUiActive()) {
+    return;
   }
 
   const shutdownWaitMs = isUiActive() ? 10000 : 2000;
-  taskManager.addLog(
-    taskManager.msg(
-      "✅ Đã xong phiên tự động khi mở máy! Tự động tắt server sau " + Math.round(shutdownWaitMs / 1000) + " giây để tiết kiệm RAM...",
-      "✅ Startup auto-run finished! Automatically shutting down server in " + Math.round(shutdownWaitMs / 1000) + "s to save RAM..."
-    ),
-    "success"
-  );
+  if (taskSucceeded) {
+    taskManager.addLog(
+      taskManager.msg(
+        "✅ Đã xong phiên tự động khi mở máy! Tự động tắt server sau " + Math.round(shutdownWaitMs / 1000) + " giây để tiết kiệm RAM...",
+        "✅ Startup auto-run finished! Automatically shutting down server in " + Math.round(shutdownWaitMs / 1000) + "s to save RAM..."
+      ),
+      "success"
+    );
+  } else {
+    taskManager.addLog(
+      taskManager.msg(
+        "⚠️ Phiên tự động khi mở máy chưa hoàn tất. Sẽ tự động tắt server sau " + Math.round(shutdownWaitMs / 1000) + " giây...",
+        "⚠️ Startup auto-run did not complete cleanly. Shutting down server in " + Math.round(shutdownWaitMs / 1000) + "s..."
+      ),
+      "warning"
+    );
+  }
 
   await sleepMs(shutdownWaitMs);
   if (!taskManager.isRunning && !taskManager.isBusy) {
-    await shutdownServerGracefully("auto-start task finished");
+    await shutdownServerGracefully(taskSucceeded ? "auto-start task finished" : "auto-start task incomplete");
   }
 }
 

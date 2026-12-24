@@ -7,11 +7,13 @@ function showCompletionPopup(title, body) {
 
   const psScript = [
     "Add-Type -AssemblyName System.Windows.Forms",
+    "Add-Type -AssemblyName System.Drawing",
     "$f = New-Object System.Windows.Forms.Form",
     "$f.TopMost = $true",
+    "$f.FormBorderStyle = 'None'",
     "$f.StartPosition = 'CenterScreen'",
+    "$f.Size = New-Object System.Drawing.Size(1, 1)",
     "$f.ShowInTaskbar = $false",
-    "$f.WindowState = 'Minimized'",
     "$f.Opacity = 0",
     "$f.Show()",
     "$f.Activate()",
