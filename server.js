@@ -7,6 +7,7 @@ const https = require("https");
 const { taskManager, findChromePath } = require("./src/rewardEngine");
 const { checkForUpdate, applyUpdate } = require("./src/autoUpdater");
 const { getAutoStartStatus, setAutoStart } = require("./src/autoStart");
+const { showPopup } = require("./src/notify");
 const { execFile, spawn } = require("child_process");
 
 const app = express();
@@ -399,6 +400,7 @@ app.post("/api/start", async function(req, res) {
   taskManager.lang = merged.lang;
   saveConfig(merged);
 
+  const runDate = getTodayLocalDateStr();
   taskManager.startTask({
     mode: merged.mode,
     count: merged.count,
@@ -410,6 +412,10 @@ app.post("/api/start", async function(req, res) {
     edgeBrowsingStreak: merged.edgeBrowsingStreak,
     lang: merged.lang,
     chromePath: findChromePath()
+  }).then(function() {
+    if (didTaskSucceed(false)) {
+      saveConfig({ lastAutoStartDate: runDate });
+    }
   }).catch(function(err) {
     console.error("Task error:", err);
   });
@@ -514,6 +520,21 @@ process.on("unhandledRejection", function(reason) {
   console.error("[UNHANDLED REJECTION]", reason);
 });
 
+function didTaskSucceed(startTaskThrew) {
+  const runResult = taskManager.lastRunResult;
+  const hasSearchTotal = taskManager.stats && taskManager.stats.total > 0;
+  const allSearchesFailed = hasSearchTotal && taskManager.stats.successful === 0 && taskManager.stats.failed > 0;
+  return Boolean(
+    !startTaskThrew &&
+    runResult &&
+    runResult.completed &&
+    !runResult.stopped &&
+    !runResult.error &&
+    runResult.loggedIn &&
+    !allSearchesFailed
+  );
+}
+
 async function shutdownServerGracefully(reason) {
   appendAutoStartLog("Shutting down server: " + reason);
   console.log("[AUTO-START] Shutting down server (" + reason + ")...");
@@ -569,6 +590,20 @@ async function runStartupAutomationIfNeeded() {
       ),
       "warning"
     );
+    if (!isUiActive()) {
+      const shown = showPopup(
+        taskManager.msg(
+          "MS Rewards Auto — Cần đăng nhập",
+          "MS Rewards Auto — Sign-in required"
+        ),
+        taskManager.msg(
+          "Chế độ tự chạy khi mở máy hôm nay không thể thực hiện vì chưa có phiên đăng nhập Microsoft.\n\nHãy mở MS Rewards Auto và bấm \"Đăng nhập\" để tiếp tục.",
+          "Today's background auto-run could not start because no Microsoft session was found.\n\nPlease open MS Rewards Auto and click \"Sign in\" to continue."
+        ),
+        "warning"
+      );
+      if (shown) appendAutoStartLog("Displayed sign-in required warning popup");
+    }
     await sleepMs(3000);
     if (!isUiActive() && !taskManager.isRunning && !taskManager.isBusy) {
       await shutdownServerGracefully("not logged in");
@@ -697,20 +732,33 @@ async function runStartupAutomationIfNeeded() {
   }
 
   const runResult = taskManager.lastRunResult;
-  const hasSearchTotal = taskManager.stats && taskManager.stats.total > 0;
-  const allSearchesFailed = hasSearchTotal && taskManager.stats.successful === 0 && taskManager.stats.failed > 0;
-  const taskSucceeded = Boolean(
-    !startTaskThrew &&
-    runResult &&
-    runResult.completed &&
-    !runResult.stopped &&
-    !runResult.error &&
-    runResult.loggedIn &&
-    !allSearchesFailed
-  );
+  const taskSucceeded = didTaskSucceed(startTaskThrew);
 
   if (taskSucceeded) {
     saveConfig({ lastAutoStartDate: runDate });
+  }
+
+  const authFailed = Boolean(
+    !taskSucceeded &&
+    !startTaskThrew &&
+    runResult &&
+    !runResult.stopped &&
+    !runResult.loggedIn &&
+    runResult.authFailureReason
+  );
+  if (authFailed && !isUiActive()) {
+    const shown = showPopup(
+      taskManager.msg(
+        "MS Rewards Auto — Hết phiên đăng nhập",
+        "MS Rewards Auto — Session expired"
+      ),
+      taskManager.msg(
+        "Chế độ chạy ngầm hôm nay đã dừng vì phiên đăng nhập Microsoft Rewards hết hạn (đã thử tự làm mới SSO nhưng không thành công).\n\nHãy mở MS Rewards Auto, bấm \"Đăng xuất\" rồi \"Đăng nhập\" lại để chạy bù cho hôm nay.",
+        "Today's background auto-run stopped because your Microsoft Rewards session expired (automatic SSO refresh also failed).\n\nPlease open MS Rewards Auto, click \"Sign out\" and \"Sign in\" again to run today's tasks."
+      ),
+      "warning"
+    );
+    if (shown) appendAutoStartLog("Displayed session-expired warning popup");
   }
 
   if (runResult && runResult.stopped && isUiActive()) {

@@ -1,10 +1,17 @@
 const { spawn } = require("child_process");
 
-function showCompletionPopup(title, body) {
+const ICON_MAP = {
+  info: "Information",
+  warning: "Warning",
+  error: "Error"
+};
+
+function showPopup(title, body, icon) {
   if (process.platform !== "win32" || process.env.NO_POPUP === "true") {
     return false;
   }
 
+  const iconName = ICON_MAP[icon] || ICON_MAP.info;
   const psScript = [
     "Add-Type -AssemblyName System.Windows.Forms",
     "Add-Type -AssemblyName System.Drawing",
@@ -17,7 +24,7 @@ function showCompletionPopup(title, body) {
     "$f.Opacity = 0",
     "$f.Show()",
     "$f.Activate()",
-    "[void][System.Windows.Forms.MessageBox]::Show($f, $env:MS_NOTIFY_BODY, $env:MS_NOTIFY_TITLE, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)",
+    "[void][System.Windows.Forms.MessageBox]::Show($f, $env:MS_NOTIFY_BODY, $env:MS_NOTIFY_TITLE, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::" + iconName + ")",
     "$f.Close()",
     "$f.Dispose()"
   ].join("; ");
@@ -44,5 +51,5 @@ function showCompletionPopup(title, body) {
 }
 
 module.exports = {
-  showCompletionPopup
+  showPopup
 };

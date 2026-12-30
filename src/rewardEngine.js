@@ -4,7 +4,7 @@ const fs = require("fs");
 const net = require("net");
 const http = require("http");
 const { execFileSync } = require("child_process");
-const { showCompletionPopup } = require("./notify");
+const { showPopup } = require("./notify");
 
 function findHeadlessShellPath() {
   const baseDir = path.join(__dirname, "..", "headless-shell");
@@ -445,20 +445,16 @@ class TaskManager {
     }
   }
 
-  async _checkRewardsAuth(page) {
-    try {
-      await page.goto("https://rewards.bing.com/", { waitUntil: "networkidle2", timeout: 25000 });
-    } catch (e) {
-
-    }
-    await new Promise(r => setTimeout(r, 2000));
-
+  async _inspectRewardsDashboard(page) {
     const url = page.url();
+    const lowUrl = url.toLowerCase();
     if (
-      url.includes("login.microsoftonline") ||
-      url.includes("login.live.com") ||
-      url.includes("login.microsoft.com") ||
-      url.includes("/about")
+      lowUrl.includes("login.microsoftonline") ||
+      lowUrl.includes("login.live.com") ||
+      lowUrl.includes("login.microsoft.com") ||
+      lowUrl.includes("/about") ||
+      lowUrl.includes("/signin") ||
+      lowUrl.includes("msgid=authfailed")
     ) {
       return { loggedIn: false, points: null, reason: "Chuyển hướng về trang đăng nhập/giới thiệu (" + url + ")" };
     }
@@ -510,6 +506,118 @@ class TaskManager {
     }
 
     return { loggedIn: true, points: info.points, reason: "OK" };
+  }
+
+  async _dismissStaySignedInPrompt(page) {
+    try {
+      const lowUrl = page.url().toLowerCase();
+      if (!lowUrl.includes("login.live.com") && !lowUrl.includes("login.microsoftonline")) {
+        return false;
+      }
+      const clicked = await page.evaluate(() => {
+        const isVisible = (el) => {
+          if (!el) return false;
+          const style = window.getComputedStyle(el);
+          if (!style || style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        };
+        const credentialInputs = document.querySelectorAll("input[type='password'], input[name='passwd'], input[name='loginfmt'], input[name='otc']");
+        for (const inp of credentialInputs) {
+          if (isVisible(inp)) return false;
+        }
+        const bodyText = ((document.body && document.body.innerText) || "").toLowerCase();
+        const isKmsi =
+          !!document.querySelector("#KmsiCheckboxField, #KmsiDescription") ||
+          bodyText.includes("stay signed in") ||
+          bodyText.includes("duy trì đăng nhập");
+        if (!isKmsi) return false;
+        const acceptBtn = document.querySelector("#acceptButton, #idSIButton9");
+        if (isVisible(acceptBtn)) {
+          acceptBtn.click();
+          return true;
+        }
+        return false;
+      });
+      if (clicked) {
+        await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 12000 }).catch(() => { });
+        await new Promise(r => setTimeout(r, 1500));
+        return true;
+      }
+    } catch (e) { }
+    return false;
+  }
+
+  async _tryRefreshRewardsSession(page) {
+    this.addLog(this.msg(
+      "🔄 Phiên Rewards bị chuyển hướng, đang thử tự làm mới phiên SSO...",
+      "🔄 Rewards session redirected, attempting silent SSO refresh..."
+    ), "info");
+
+    try {
+      await page.goto("https://www.bing.com/fd/auth/signin?action=interactive&provider=windows_live_id&return_url=https%3A%2F%2Fwww.bing.com%2F", {
+        waitUntil: "networkidle2",
+        timeout: 20000
+      });
+    } catch (e) { }
+    if (this.shouldStop) return { loggedIn: false, points: null, reason: "Đã dừng" };
+    await new Promise(r => setTimeout(r, 1500));
+    await this._dismissStaySignedInPrompt(page);
+    if (this.shouldStop) return { loggedIn: false, points: null, reason: "Đã dừng" };
+
+    try {
+      await page.goto("https://rewards.bing.com/Signin?idru=%2F", {
+        waitUntil: "networkidle2",
+        timeout: 25000
+      });
+    } catch (e) { }
+    if (this.shouldStop) return { loggedIn: false, points: null, reason: "Đã dừng" };
+    await new Promise(r => setTimeout(r, 2000));
+    await this._dismissStaySignedInPrompt(page);
+    if (this.shouldStop) return { loggedIn: false, points: null, reason: "Đã dừng" };
+
+    const afterSignIn = await this._inspectRewardsDashboard(page);
+    if (afterSignIn.loggedIn) {
+      return afterSignIn;
+    }
+
+    try {
+      await page.goto("https://rewards.bing.com/", { waitUntil: "networkidle2", timeout: 25000 });
+    } catch (e) { }
+    if (this.shouldStop) return { loggedIn: false, points: null, reason: "Đã dừng" };
+    await new Promise(r => setTimeout(r, 2500));
+    return await this._inspectRewardsDashboard(page);
+  }
+
+  async _checkRewardsAuth(page, options) {
+    const allowRefresh = !(options && options.allowRefresh === false);
+    try {
+      await page.goto("https://rewards.bing.com/", { waitUntil: "networkidle2", timeout: 25000 });
+    } catch (e) {
+
+    }
+    await new Promise(r => setTimeout(r, 2000));
+
+    const firstCheck = await this._inspectRewardsDashboard(page);
+    if (firstCheck.loggedIn || !allowRefresh || this.shouldStop) {
+      return firstCheck;
+    }
+
+    const refreshed = await this._tryRefreshRewardsSession(page);
+    if (refreshed && refreshed.loggedIn) {
+      this.addLog(this.msg(
+        "✅ Đã tự làm mới phiên SSO Microsoft Rewards thành công!",
+        "✅ Silently refreshed Microsoft Rewards SSO session!"
+      ), "success");
+      return Object.assign({}, refreshed, { refreshed: true });
+    }
+
+    return {
+      loggedIn: false,
+      points: null,
+      reason: (refreshed && refreshed.reason) || firstCheck.reason,
+      refreshAttempted: true
+    };
   }
 
   async _ensureBingSignedIn(page) {
@@ -584,6 +692,7 @@ class TaskManager {
       completed: false,
       stopped: false,
       loggedIn: false,
+      authFailureReason: null,
       error: null
     };
 
@@ -632,6 +741,7 @@ class TaskManager {
 
     let browser = null;
     let completedAll = false;
+    let authFailureReason = null;
     let runError = null;
     try {
       this.addLog(this.msg(
@@ -657,11 +767,12 @@ class TaskManager {
       this.addLog(this.msg("🔍 Kiểm tra phiên đăng nhập Microsoft Rewards...", "🔍 Checking Microsoft Rewards session..."), "info");
       const checkPage = await browser.newPage();
       await checkPage.setUserAgent(DESKTOP_UA);
-      const auth = await this._checkRewardsAuth(checkPage);
+      const auth = await this._checkRewardsAuth(checkPage, { allowRefresh: true });
 
       if (!auth.loggedIn) {
         await checkPage.close().catch(() => { });
         this.loginStatus = "not_logged_in";
+        authFailureReason = auth.reason || "rewards_not_logged_in";
         this.addLog(this.msg(
           "❌ Chưa đăng nhập Microsoft Rewards (" + auth.reason + "). Hãy bấm \"Đăng xuất\" rồi \"Đăng nhập\" lại!",
           "❌ Not signed in to Microsoft Rewards (" + auth.reason + "). Click \"Sign out\" and \"Sign in\" again!"
@@ -682,6 +793,7 @@ class TaskManager {
 
       if (!bingAuth.signedIn) {
         this.loginStatus = "not_logged_in";
+        authFailureReason = "bing_not_signed_in";
         this.addLog(this.msg(
           "❌ Tài khoản chưa đăng nhập trên Bing.com nên tìm kiếm sẽ KHÔNG được cộng điểm! Hãy bấm \"Đăng xuất\" rồi đăng nhập lại (mở cả bing.com nếu cần).",
           "❌ Not signed in on Bing.com so searches will NOT earn points! Click \"Sign out\" and sign in again."
@@ -693,8 +805,9 @@ class TaskManager {
         "✅ Bing.com signed in (" + (bingAuth.userName || "OK") + (bingAuth.bingPoints !== null ? " | " + bingAuth.bingPoints + " pts" : "") + ")"
       ), "success");
 
+      const seenCardUrls = new Set();
       if (autoClaimCards && !this.shouldStop) {
-        await this._doCards(browser, minDelay);
+        await this._doCards(browser, { isRecheck: false, seenUrls: seenCardUrls });
       }
 
       if (!this.shouldStop) {
@@ -708,6 +821,10 @@ class TaskManager {
         });
       }
 
+      if (autoClaimCards && !this.shouldStop) {
+        await this._doCards(browser, { isRecheck: true, seenUrls: seenCardUrls });
+      }
+
       if (edgeBrowsingStreak && !this.shouldStop) {
         await this._doEdgeBrowsingStreak(browser);
       }
@@ -715,7 +832,7 @@ class TaskManager {
       if (!this.shouldStop) {
         const endPage = await browser.newPage();
         await endPage.setUserAgent(DESKTOP_UA);
-        const endAuth = await this._checkRewardsAuth(endPage);
+        const endAuth = await this._checkRewardsAuth(endPage, { allowRefresh: false });
         await endPage.close().catch(() => { });
         this.stats.pointsAfter = endAuth.points;
         if (this.stats.pointsBefore !== null && endAuth.points !== null) {
@@ -753,7 +870,7 @@ class TaskManager {
             "Rewards points: " + this.stats.pointsAfter + (earnedText ? " (" + earnedText + " pts)" : "")
           ));
         }
-        showCompletionPopup(
+        showPopup(
           this.msg("MS Rewards Auto — Hoàn thành!", "MS Rewards Auto — Completed!"),
           lines.join("\n")
         );
@@ -777,6 +894,7 @@ class TaskManager {
         completed: completedAll && !wasStopped && !runError,
         stopped: wasStopped,
         loggedIn: this.loginStatus === "logged_in",
+        authFailureReason: authFailureReason,
         error: runError
       };
       this.isRunning = false;
@@ -785,18 +903,101 @@ class TaskManager {
     }
   }
 
-  async _doCards(browser, minDelay) {
-    this.addLog(this.msg("🎯 PHẦN 1: Quét Thiết lập hàng ngày (/dashboard) & thẻ Keep Earning (/earn)...", "🎯 PART 1: Scanning Daily Set (/dashboard) & Keep Earning (/earn) cards..."), "info");
+  async _clickAnchorAndCaptureTab(browser, sourcePage, href) {
+    const existingTargets = new Set(browser.targets());
+    const beforeUrl = sourcePage.url();
+    await sourcePage.bringToFront().catch(() => { });
+
+    const anchorHandle = await sourcePage.evaluateHandle((targetHref) => {
+      return Array.from(document.querySelectorAll("a[href]")).find(a => a.href === targetHref) || null;
+    }, href);
+
+    const elem = anchorHandle.asElement();
+    if (!elem) {
+      await anchorHandle.dispose().catch(() => { });
+      return { page: null, clickedDom: false };
+    }
+
+    let clickedDom = false;
+    let newPage = null;
+    let navigatedSameTab = false;
+    try {
+      const isNowDisabled = await elem.evaluate(el =>
+        el.hasAttribute("disabled") ||
+        el.hasAttribute("data-disabled") ||
+        el.getAttribute("aria-disabled") === "true" ||
+        !!el.querySelector(".bg-bgSmoke")
+      ).catch(() => false);
+      if (isNowDisabled) {
+        return { page: null, clickedDom: false, skippedDisabled: true };
+      }
+
+      await elem.evaluate(el => el.scrollIntoView({ block: "center", inline: "center" })).catch(() => { });
+      await new Promise(r => setTimeout(r, 250));
+
+      const targetPromise = browser.waitForTarget(
+        t => t.type() === "page" && !existingTargets.has(t),
+        { timeout: 6000 }
+      ).catch(() => null);
+
+      const box = await elem.boundingBox().catch(() => null);
+      if (box && box.width > 0 && box.height > 0) {
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        await sourcePage.mouse.move(cx, cy, { steps: 3 }).catch(() => { });
+        try {
+          await elem.click();
+          clickedDom = true;
+        } catch (clickErr) {
+          await sourcePage.mouse.click(cx, cy);
+          clickedDom = true;
+        }
+      } else {
+        await elem.evaluate(el => el.click());
+        clickedDom = true;
+      }
+
+      const newTarget = await targetPromise;
+      if (newTarget) {
+        newPage = await newTarget.page().catch(() => null);
+        if (newPage) {
+          await newPage.setUserAgent(DESKTOP_UA).catch(() => { });
+          const currentUrl = newPage.url();
+          if (!currentUrl || currentUrl === "about:blank") {
+            await newPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(() => { });
+          } else {
+            await newPage.waitForFunction(() => document.readyState === "complete", { timeout: 10000 }).catch(() => { });
+          }
+        }
+      } else if (sourcePage.url() !== beforeUrl) {
+        navigatedSameTab = true;
+        await new Promise(r => setTimeout(r, 1500));
+        await sourcePage.goto(beforeUrl, { waitUntil: "networkidle2", timeout: 20000 }).catch(() => { });
+      }
+    } finally {
+      await anchorHandle.dispose().catch(() => { });
+    }
+
+    return { page: newPage, clickedDom, navigatedSameTab };
+  }
+
+  async _doCards(browser, options) {
+    const isRecheck = Boolean(options && options.isRecheck);
+    if (!isRecheck) {
+      this.addLog(this.msg("🎯 PHẦN 1: Quét Thiết lập hàng ngày (/dashboard) & thẻ Keep Earning (/earn)...", "🎯 PART 1: Scanning Daily Set (/dashboard) & Keep Earning (/earn) cards..."), "info");
+    }
     try {
       const page = await browser.newPage();
       await page.setUserAgent(DESKTOP_UA);
+      await page.setViewport({ width: 1280, height: 900 });
 
       const scanUrls = [
         { url: "https://rewards.bing.com/dashboard", isDashboard: true },
         { url: "https://rewards.bing.com/earn", isDashboard: false }
       ];
-      const globalSeen = new Set();
-      let totalFound = 0;
+      const globalSeen = (options && options.seenUrls) || new Set();
+      let passFound = 0;
+      let passClickedOnPage = false;
 
       for (let u = 0; u < scanUrls.length; u++) {
         if (this.shouldStop) break;
@@ -808,7 +1009,7 @@ class TaskManager {
           var cards = [];
           var seen = new Set();
 
-          function addCard(url, title, domIndex, isRewardCard) {
+          function addCard(url, title, isRewardCard, fromDom) {
             if (!url) return;
             url = url.replace(/\\u0026/gi, "&").replace(/\\u003d/gi, "=");
             if (!url.startsWith("http")) url = "https://rewards.bing.com" + url;
@@ -838,7 +1039,7 @@ class TaskManager {
             cards.push({
               href: url,
               title: (title || "Thẻ nhiệm vụ").replace(/\s+/g, " ").trim().substring(0, 70),
-              domIndex: domIndex,
+              fromDom: Boolean(fromDom),
               isQuest: /\/earn\/quest\//i.test(url)
             });
           }
@@ -849,7 +1050,8 @@ class TaskManager {
             if (
               anchor.hasAttribute("disabled") ||
               anchor.hasAttribute("data-disabled") ||
-              anchor.getAttribute("aria-disabled") === "true"
+              anchor.getAttribute("aria-disabled") === "true" ||
+              anchor.querySelector(".bg-bgSmoke")
             ) {
               continue;
             }
@@ -865,7 +1067,7 @@ class TaskManager {
               /\b(5|10|15|20|30|50|100)\b/.test(txt);
 
             if (hasPlusPoints || isDailySetOffer) {
-              addCard(href, txt, a, true);
+              addCard(href, txt, true, true);
             }
           }
 
@@ -876,7 +1078,20 @@ class TaskManager {
               var blockMatches = text.matchAll(/\{[^{}]*"destinationUrl"\s*:\s*"([^"]+)"[^{}]*"complete"\s*:\s*(true|false)[^{}]*\}/g);
               for (var bm of blockMatches) {
                 if (bm[2] === "false") {
-                  addCard(bm[1], "Thẻ nhiệm vụ chưa hoàn thành", -1, true);
+                  addCard(bm[1], "Thẻ nhiệm vụ chưa hoàn thành", true, false);
+                }
+              }
+            }
+            if (text.includes("offerId") && text.includes("isCompleted")) {
+              var unescaped = text.replace(/\\"/g, "\"").replace(/\\u0026/gi, "&").replace(/\\u003d/gi, "=");
+              var rscMatches = unescaped.matchAll(/\{[^{}]*"destination"\s*:\s*"((?:https?:\/\/|\/)[^"]+)"[^{}]*"isCompleted"\s*:\s*(true|false)[^{}]*"points"\s*:\s*(\d+)[^{}]*\}/g);
+              for (var rm of rscMatches) {
+                var fullBlock = rm[0];
+                var isLocked = /"isLocked"\s*:\s*true\b/.test(fullBlock);
+                var pts = parseInt(rm[3], 10);
+                if (rm[2] === "false" && !isLocked && pts > 0) {
+                  var titleMatch = fullBlock.match(/"title"\s*:\s*"([^"]+)"/);
+                  addCard(rm[1], titleMatch ? titleMatch[1] : "Thẻ nhiệm vụ chưa hoàn thành", true, false);
                 }
               }
             }
@@ -893,55 +1108,48 @@ class TaskManager {
 
         if (freshCards.length === 0) continue;
 
-        totalFound += freshCards.length;
-        this.stats.cardCount = totalFound;
+        passFound += freshCards.length;
+        this.stats.cardCount += freshCards.length;
         this.addLog(this.msg(
-          "🎁 Phát hiện " + freshCards.length + " thẻ chưa hoàn thành tại " + (target.isDashboard ? "/dashboard" : "/earn") + "!",
-          "🎁 Found " + freshCards.length + " uncompleted cards on " + (target.isDashboard ? "/dashboard" : "/earn") + "!"
+          (isRecheck ? "🔄 Quét bổ sung: phát hiện thêm " : "🎁 Phát hiện ") + freshCards.length + " thẻ chưa hoàn thành tại " + (target.isDashboard ? "/dashboard" : "/earn") + "!",
+          (isRecheck ? "🔄 Recheck: found " : "🎁 Found ") + freshCards.length + " uncompleted cards on " + (target.isDashboard ? "/dashboard" : "/earn") + "!"
         ), "success");
 
         for (var i = 0; i < freshCards.length; i++) {
           if (this.shouldStop) break;
           var card = freshCards[i];
           var cardNo = this.stats.cardsCompleted + 1;
-          this.addLog(this.msg("💳 Thẻ [" + cardNo + "/" + totalFound + "]: \"", "💳 Card [" + cardNo + "/" + totalFound + "]: \"") + card.title + "\"", "info");
+          this.addLog(this.msg("💳 Thẻ [" + cardNo + "/" + this.stats.cardCount + "]: \"", "💳 Card [" + cardNo + "/" + this.stats.cardCount + "]: \"") + card.title + "\"", "info");
 
           var cardPage = null;
+          var handledSameTab = false;
           try {
-            if (card.domIndex >= 0) {
-              var targetPromise = browser.waitForTarget(function (t) {
-                return t.opener() === page.target();
-              }, { timeout: 6000 }).catch(function () { return null; });
-
-              await page.evaluate(function (idx) {
-                var anchors = document.querySelectorAll("a[href]");
-                var el = anchors[idx];
-                if (el) {
-                  el.scrollIntoView({ block: "center" });
-                  el.click();
-                }
-              }, card.domIndex);
-
-              var newTarget = await targetPromise;
-              if (newTarget) {
-                cardPage = await newTarget.page();
-                await cardPage.setUserAgent(DESKTOP_UA).catch(function () { });
-                await cardPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(function () { });
+            if (!card.isQuest && card.fromDom) {
+              var clickResult = await this._clickAnchorAndCaptureTab(browser, page, card.href);
+              if (clickResult.skippedDisabled) {
+                continue;
               }
+              if (clickResult.clickedDom) {
+                passClickedOnPage = true;
+              }
+              handledSameTab = Boolean(clickResult.navigatedSameTab);
+              cardPage = clickResult.page;
             }
 
-            if (!cardPage) {
-              cardPage = await browser.newPage();
-              await cardPage.setUserAgent(DESKTOP_UA);
-              await cardPage.goto(card.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(function () { });
-            }
-
-            await new Promise(function (r) { setTimeout(r, 2500 + Math.random() * 1000); });
             var solvedMsg = "";
-            if (card.isQuest || /\/earn\/quest\//i.test(cardPage.url())) {
-              solvedMsg = await this._solveWebQuest(browser, cardPage);
-            } else {
-              solvedMsg = await this._solveCardInteractions(cardPage);
+            if (!handledSameTab) {
+              if (!cardPage) {
+                cardPage = await browser.newPage();
+                await cardPage.setUserAgent(DESKTOP_UA);
+                await cardPage.goto(card.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(function () { });
+              }
+
+              await new Promise(function (r) { setTimeout(r, 2500 + Math.random() * 1000); });
+              if (card.isQuest || /\/earn\/quest\//i.test(cardPage.url())) {
+                solvedMsg = await this._solveWebQuest(browser, cardPage);
+              } else {
+                solvedMsg = await this._solveCardInteractions(cardPage);
+              }
             }
             this.stats.cardsCompleted++;
             this.addLog(this.msg("✅ Đã xử lý thẻ [" + this.stats.cardsCompleted + "]", "✅ Completed card [" + this.stats.cardsCompleted + "]") + (solvedMsg ? " (" + solvedMsg + ")" : ""), "success");
@@ -957,13 +1165,23 @@ class TaskManager {
             await new Promise(function (r) { setTimeout(r, delay); });
           }
         }
+
+        if (passClickedOnPage && !this.shouldStop) {
+          await page.bringToFront().catch(function () { });
+          await new Promise(function (r) { setTimeout(r, 1500); });
+          passClickedOnPage = false;
+        }
       }
 
       await page.close().catch(function () { });
-      if (totalFound === 0) {
-        this.addLog(this.msg("✨ Không tìm thấy thẻ chưa làm (có thể đã hoàn thành hết hôm nay).", "✨ No uncompleted cards found (all done for today)."), "success");
-      } else {
-        this.addLog(this.msg("🎯 Thẻ: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " hoàn thành.", "🎯 Cards: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " completed."), "success");
+      if (!isRecheck) {
+        if (passFound === 0) {
+          this.addLog(this.msg("✨ Không tìm thấy thẻ chưa làm (có thể đã hoàn thành hết hôm nay).", "✨ No uncompleted cards found (all done for today)."), "success");
+        } else {
+          this.addLog(this.msg("🎯 Thẻ: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " hoàn thành.", "🎯 Cards: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " completed."), "success");
+        }
+      } else if (passFound > 0) {
+        this.addLog(this.msg("🎯 Quét bổ sung xong: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " thẻ hoàn thành.", "🎯 Recheck done: " + this.stats.cardsCompleted + "/" + this.stats.cardCount + " cards completed."), "success");
       }
     } catch (err) {
       this.addLog(this.msg("⚠️ Lỗi phần thẻ: ", "⚠️ Cards section error: ") + err.message, "warning");
@@ -1289,7 +1507,7 @@ class TaskManager {
               !href.includes("rwgbopen=1") &&
               !href.includes("account/general")
             ) {
-              return { index: i, href: href, text: (a.innerText || "").trim() };
+              return { href: href, text: (a.innerText || "").trim() };
             }
           }
           return null;
@@ -1298,22 +1516,9 @@ class TaskManager {
         if (!subTask) break;
         clickedUrls.add(subTask.href);
 
-        const targetPromise = browser.waitForTarget(t => t.opener() === questPage.target(), { timeout: 6000 }).catch(() => null);
-        await questPage.evaluate((idx) => {
-          const el = document.querySelectorAll("a[href]")[idx];
-          if (el) {
-            el.scrollIntoView({ block: "center" });
-            el.click();
-          }
-        }, subTask.index);
-
-        let subPage = null;
-        const newTarget = await targetPromise;
-        if (newTarget) {
-          subPage = await newTarget.page();
-          await subPage.setUserAgent(DESKTOP_UA).catch(() => { });
-          await subPage.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(() => { });
-        } else {
+        const clickRes = await this._clickAnchorAndCaptureTab(browser, questPage, subTask.href);
+        let subPage = clickRes.page;
+        if (!subPage && !clickRes.navigatedSameTab) {
           subPage = await browser.newPage();
           await subPage.setUserAgent(DESKTOP_UA);
           await subPage.goto(subTask.href, { waitUntil: "networkidle2", timeout: 20000 }).catch(() => { });
